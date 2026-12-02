@@ -37,6 +37,8 @@ const store = {
 };
 
 let currentAttempt: number | null = store.get<number | null>("currentAttempt", 109);
+let currentPartNo: number = store.get<number>("currentPartNo", 2);
+let currentPartPending: boolean = store.get<boolean>("currentPartPending", false);
 
 let study: StudyProfile = store.get<StudyProfile>("study", {
   fullName: "Nguyễn Văn Minh",
@@ -162,18 +164,64 @@ export const handlers = [
   http.get("/api/v1/exam-blueprints", () => ok(fx.blueprints)),
   http.get("/api/v1/exams/current", () =>
     currentAttempt
-      ? ok(fx.examState(currentAttempt, true))
+      ? ok(fx.examState(currentAttempt, true, currentPartNo, currentPartPending))
       : fail(404, 5005, "Bạn không có bài thi nào đang làm"),
   ),
   http.post("/api/v1/exams", () => {
     if (currentAttempt) return fail(409, 5004, "Bạn đang có một bài thi chưa hoàn thành");
     currentAttempt = 110;
+    currentPartNo = 1;
+    currentPartPending = true;
     store.set("currentAttempt", currentAttempt);
-    return ok(fx.examState(currentAttempt, true), "Tạo bài thi thành công");
+    store.set("currentPartNo", currentPartNo);
+    store.set("currentPartPending", currentPartPending);
+    return ok(fx.examState(currentAttempt, true, currentPartNo, currentPartPending), "Tạo bài thi thành công");
+  }),
+  http.post("/api/v1/exams/:id/parts/:partNo/start", ({ params }) => {
+    currentPartNo = Number(params.partNo) || currentPartNo;
+    currentPartPending = false;
+    store.set("currentPartNo", currentPartNo);
+    store.set("currentPartPending", currentPartPending);
+    return ok(
+      fx.examState(Number(params.id), true, currentPartNo, false),
+      `Bắt đầu phần thi ${currentPartNo}`,
+    );
+  }),
+  http.put("/api/v1/exams/:id/answers", async ({ request }) => {
+    const body = (await request.json()) as { answers?: unknown[] };
+    return ok({
+      saved: body.answers?.length ?? 0,
+      deadline: new Date(Date.now() + 60 * 60_000).toISOString(),
+      serverTime: new Date().toISOString(),
+    });
+  }),
+  http.post("/api/v1/exams/:id/parts/:partNo/submit", ({ params }) => {
+    const partNo = Number(params.partNo) || currentPartNo;
+    if (partNo >= 3) {
+      currentAttempt = null;
+      currentPartNo = 1;
+      currentPartPending = false;
+      store.set("currentAttempt", null);
+      store.set("currentPartNo", 1);
+      store.set("currentPartPending", false);
+      return ok(fx.examState(Number(params.id), false, 3, false), `Đã kết thúc phần thi ${partNo}`);
+    }
+    currentPartNo = partNo + 1;
+    currentPartPending = true;
+    store.set("currentPartNo", currentPartNo);
+    store.set("currentPartPending", currentPartPending);
+    return ok(
+      fx.examState(Number(params.id), true, currentPartNo, true),
+      `Đã kết thúc phần thi ${partNo}`,
+    );
   }),
   http.post("/api/v1/exams/:id/abandon", () => {
     currentAttempt = null;
+    currentPartNo = 1;
+    currentPartPending = false;
     store.set("currentAttempt", null);
+    store.set("currentPartNo", 1);
+    store.set("currentPartPending", false);
     return ok(null, "Đã hủy bài thi");
   }),
   http.get("/api/v1/exams", ({ request }) => {
@@ -210,6 +258,13 @@ export const handlers = [
   ),
   http.get("/api/v1/exams/:id/review", () => ok(fx.review)),
   http.get("/api/v1/exams/:id", ({ params }) =>
-    ok(fx.examState(Number(params.id), Number(params.id) === currentAttempt)),
+    ok(
+      fx.examState(
+        Number(params.id),
+        Number(params.id) === currentAttempt,
+        currentPartNo,
+        currentPartPending,
+      ),
+    ),
   ),
 ];

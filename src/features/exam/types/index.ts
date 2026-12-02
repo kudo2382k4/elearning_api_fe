@@ -41,7 +41,56 @@ export interface PartView {
   questionCount: number | null;
 }
 
-/** GET /api/v1/exams/current, /exams/{id}, POST /exams (phan sanh chi dung phan tong quat). */
+export interface ExamCurrentPassage {
+  id: number;
+  title: string | null;
+  content: string;
+  numberFrom: number;
+  numberTo: number;
+}
+
+export interface ExamCurrentQuestion {
+  number: number;
+  questionId: number;
+  type: QuestionType;
+  subjectCode: string;
+  stem: string;
+  options: { label: string; content: string }[] | null;
+  passageId: number | null;
+  chosen: string | null;
+  filled: string | null;
+  flagged: boolean;
+  timeMs: number;
+}
+
+export interface ExamCurrentPart {
+  partNo: number;
+  title: string;
+  deadline: string;
+  passages: ExamCurrentPassage[];
+  questions: ExamCurrentQuestion[];
+}
+
+export interface SaveAnswerItem {
+  questionId: number;
+  chosen: string | null;
+  filled: string | null;
+  timeMs: number;
+  flagged: boolean;
+}
+
+export interface SaveAnswersPayload {
+  partNo: number;
+  answers: SaveAnswerItem[];
+}
+
+export interface SaveAnswersResponse {
+  saved: number;
+  deadline: string;
+  serverTime: string;
+}
+
+/** GET /api/v1/exams/current, /exams/{id}, POST /exams */
 export interface ExamState {
   attemptId: number;
   blueprintCode: string;
@@ -54,7 +103,7 @@ export interface ExamState {
   nextPartAutoStartAt: string | null;
   parts: PartView[];
   part3Options: Part3Option[] | null;
-  current: unknown | null;
+  current: ExamCurrentPart | null;
 }
 
 /** GET /api/v1/exams (lich su) */
@@ -121,6 +170,8 @@ export const ExamErrorCode = {
   EXAM_SESSION_ALREADY_OPEN: 5004,
   NO_OPEN_EXAM: 5005,
   EXAM_NOT_FOUND: 5006,
+  EXAM_PART_INVALID: 5007,
+  EXAM_PART_DEADLINE_PASSED: 5008,
   EXAM_INSUFFICIENT_QUESTIONS: 5010,
   EXAM_NOT_FINISHED: 5013,
 } as const;

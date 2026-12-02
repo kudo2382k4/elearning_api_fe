@@ -1,7 +1,7 @@
 "use client";
 
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { apiGet, apiPost } from "@/lib/api/client";
+import { apiGet, apiPost, apiPut } from "@/lib/api/client";
 import { isApiError, type PageResponse } from "@/lib/api/types";
 import { useAuthStore } from "@/lib/auth/auth-store";
 import {
@@ -11,6 +11,8 @@ import {
   type ExamResult,
   type ExamState,
   type ReviewQuestion,
+  type SaveAnswersPayload,
+  type SaveAnswersResponse,
 } from "../types";
 
 export const examKeys = {
@@ -92,7 +94,57 @@ export function useCreateExam() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (blueprintCode: string) => apiPost<ExamState>("/api/v1/exams", { blueprintCode }),
-    onSuccess: (state) => qc.setQueryData(examKeys.current, state),
+    onSuccess: (state) => {
+      qc.setQueryData(examKeys.current, state);
+      qc.setQueryData(examKeys.state(state.attemptId), state);
+    },
+  });
+}
+
+export function useStartExamPart() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      attemptId,
+      partNo,
+      part3Option,
+    }: {
+      attemptId: number;
+      partNo: number;
+      part3Option?: string;
+    }) =>
+      apiPost<ExamState>(
+        `/api/v1/exams/${attemptId}/parts/${partNo}/start`,
+        part3Option ? { part3Option } : undefined,
+      ),
+    onSuccess: (state) => {
+      qc.setQueryData(examKeys.state(state.attemptId), state);
+      qc.setQueryData(examKeys.current, state);
+    },
+  });
+}
+
+export function useSaveAnswers() {
+  return useMutation({
+    mutationFn: ({ attemptId, payload }: { attemptId: number; payload: SaveAnswersPayload }) =>
+      apiPut<SaveAnswersResponse>(`/api/v1/exams/${attemptId}/answers`, payload),
+  });
+}
+
+export function useSubmitExamPart() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ attemptId, partNo }: { attemptId: number; partNo: number }) =>
+      apiPost<ExamState>(`/api/v1/exams/${attemptId}/parts/${partNo}/submit`),
+    onSuccess: (state) => {
+      qc.setQueryData(examKeys.state(state.attemptId), state);
+      if (state.status === "IN_PROGRESS") {
+        qc.setQueryData(examKeys.current, state);
+      } else {
+        qc.setQueryData(examKeys.current, null);
+        void qc.invalidateQueries({ queryKey: ["exam", "history"] });
+      }
+    },
   });
 }
 
@@ -108,9 +160,15 @@ export function useAbandonExam() {
 }
 
 /** Duong dan phong thi (man lam bai). */
+export const examInstructionHref = (blueprintCode: string) =>
+  `/phong-thi/huong-dan?blueprint=${encodeURIComponent(blueprintCode)}`;
 export const examRoomHref = (attemptId: number) => `/phong-thi/${attemptId}`;
+/** Man "Ket qua hoan thanh bai thi" ngay sau khi nop (phong cach phong thi). */
+export const examResultHref = (attemptId: number) => `/phong-thi/${attemptId}/ket-qua`;
+/** Phan tich ket qua chi tiet trong khu hoc sinh (thoi gian tung phan, buoc tiep theo). */
 export const resultHref = (attemptId: number) => `/thi-thu/${attemptId}/ket-qua`;
-export const reviewHref = (attemptId: number) => `/thi-thu/${attemptId}/xem-lai`;
+/** Xem lai bai thi (phong cach phong thi, mo tab moi tu man ket qua). */
+export const reviewHref = (attemptId: number) => `/phong-thi/${attemptId}/xem-lai`;
 
 /** Phan dang lam / sap toi + thoi diem het gio, dung cho dai "bai thi do". */
 export function currentPartInfo(state: ExamState) {

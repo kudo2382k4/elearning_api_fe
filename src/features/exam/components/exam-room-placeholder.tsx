@@ -2,87 +2,126 @@
 
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { ArrowLeft, Construction, Trash2 } from "lucide-react";
-import { toast } from "sonner";
+import { useEffect, useState } from "react";
+import { ArrowLeft, CheckCircle2, FileWarning } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { isApiError } from "@/lib/api/types";
-import { resultHref, useAbandonExam, useExamState } from "../api";
+import { examResultHref, useExamState } from "../api";
+import type { Part3Option } from "../types";
 import { AttemptStatusBadge } from "./attempt-status-badge";
+import { PartWaitingScreen } from "./part-waiting-screen";
+import { Part3ChoiceScreen } from "./part3-choice-screen";
+import { ExamRunner } from "./runner/exam-runner";
 
 /**
- * TRANG TAM cho phong thi (man lam bai se lam theo mau UI phong thi o buoc sau).
- * Cho xem trang thai bai va huy bai de khong bi ket khi thu luong thi thu.
+ * Dieu phoi cac trang thai trong phong thi (/phong-thi/[attemptId]):
+ * - Phan 3 chua chon to hop -> Part3ChoiceScreen (C7)
+ * - Phan hien tai dang PENDING -> PartWaitingScreen (C2)
+ * - Phan hien tai dang IN_PROGRESS va co de -> ExamRunner (C3/C4/C5/C6/C8a)
+ * - Da nop / tu nop -> chuyen sang trang ket qua
  */
 export function ExamRoomPlaceholder() {
   const router = useRouter();
   const id = Number(useParams<{ attemptId: string }>().attemptId) || null;
   const state = useExamState(id);
-  const abandon = useAbandonExam();
+  const [chosenPart3, setChosenPart3] = useState<Part3Option | null>(null);
+
+  const data = state.data;
+  const finished = data?.status === "SUBMITTED" || data?.status === "AUTO_SUBMITTED";
+
+  useEffect(() => {
+    if (finished && data) {
+      router.replace(examResultHref(data.attemptId));
+    }
+  }, [data, finished, router]);
+
+  if (state.isPending) {
+    return (
+      <main className="min-h-dvh bg-[#e9ecef] p-4">
+        <div className="mx-auto space-y-4 border border-[#c8cdd3] bg-white p-6">
+          <Skeleton className="h-14 w-full" />
+          <Skeleton className="h-16 w-full" />
+          <Skeleton className="h-[460px] w-full" />
+        </div>
+      </main>
+    );
+  }
+
+  if (state.isError || !data) {
+    return (
+      <main className="mx-auto flex min-h-dvh max-w-xl flex-col justify-center px-4 py-10">
+        <Card className="p-6 sm:p-8">
+          <span className="flex size-12 items-center justify-center rounded-full bg-red-100 text-red-600">
+            <FileWarning className="size-6" aria-hidden />
+          </span>
+          <h1 className="mt-4 text-2xl font-bold">Không mở được phòng thi</h1>
+          <p className="text-destructive mt-2 text-sm">
+            {isApiError(state.error) ? state.error.message : "Không tải được bài thi."}
+          </p>
+          <div className="mt-6">
+            <Button asChild variant="secondary">
+              <Link href="/thi-thu">
+                <ArrowLeft aria-hidden /> Về sảnh thi thử
+              </Link>
+            </Button>
+          </div>
+        </Card>
+      </main>
+    );
+  }
+
+  const currentPart = data.parts.find((p) => p.partNo === data.currentPart);
+
+  if (data.status === "IN_PROGRESS" && currentPart?.status === "PENDING") {
+    if (data.part3Options?.length && !chosenPart3) {
+      return (
+        <Part3ChoiceScreen
+          blueprintName={data.blueprintName}
+          options={data.part3Options}
+          onConfirm={(opt) => setChosenPart3(opt)}
+        />
+      );
+    }
+
+    return (
+      <PartWaitingScreen
+        key={`${data.attemptId}-${data.currentPart}`}
+        state={data}
+        chosenPart3={chosenPart3}
+      />
+    );
+  }
+
+  if (data.status === "IN_PROGRESS" && currentPart?.status === "IN_PROGRESS" && data.current) {
+    return <ExamRunner key={`${data.attemptId}-${data.currentPart}`} state={data} />;
+  }
 
   return (
     <main className="mx-auto flex min-h-dvh max-w-xl flex-col justify-center px-4 py-10">
       <Card className="p-6 sm:p-8">
-        <span className="flex size-12 items-center justify-center rounded-full bg-amber-100 text-amber-700">
-          <Construction className="size-6" aria-hidden />
+        <span className="flex size-12 items-center justify-center rounded-full bg-emerald-100 text-emerald-700">
+          <CheckCircle2 className="size-6" aria-hidden />
         </span>
-        <h1 className="mt-4 text-2xl font-bold">Phòng thi đang được xây dựng</h1>
-        <p className="text-foreground/75 mt-2 text-[15px]">
-          Bài thi đã được tạo trên máy chủ. Màn làm bài sẽ được làm ở bước tiếp theo theo mẫu UI phòng thi.
+        <div className="mt-4 flex items-center justify-between gap-3">
+          <h1 className="text-xl font-bold">{data.blueprintName}</h1>
+          <AttemptStatusBadge status={data.status} />
+        </div>
+        <p className="text-foreground/75 mt-2 text-sm">
+          {finished
+            ? "Bài thi đã được ghi nhận. Đang chuyển tới trang kết quả…"
+            : "Phiên thi đã đóng."}
         </p>
-        {state.isPending ? (
-          <Skeleton className="mt-6 h-24" />
-        ) : state.data ? (
-          <div className="bg-background mt-6 space-y-2 rounded-xl p-4 text-sm">
-            <p className="flex items-center justify-between gap-3">
-              <span className="font-semibold">{state.data.blueprintName}</span>
-              <AttemptStatusBadge status={state.data.status} />
-            </p>
-            <ul className="text-muted-foreground space-y-1">
-              {state.data.parts.map((p) => (
-                <li key={p.partNo}>
-                  Phần {p.partNo}: {p.title} · {p.durationMinutes} phút ·{" "}
-                  {p.status === "LOCKED"
-                    ? "đã nộp"
-                    : p.status === "IN_PROGRESS"
-                      ? "đang làm"
-                      : "chưa bắt đầu"}
-                </li>
-              ))}
-            </ul>
-          </div>
-        ) : (
-          <p className="text-destructive mt-6 text-sm">
-            {isApiError(state.error) ? state.error.message : "Không tải được bài thi."}
-          </p>
-        )}
-        <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:justify-between">
+        <div className="mt-6 flex flex-wrap gap-3">
           <Button asChild variant="secondary">
             <Link href="/thi-thu">
               <ArrowLeft aria-hidden /> Về sảnh thi thử
             </Link>
           </Button>
-          {state.data?.status === "IN_PROGRESS" && (
-            <Button
-              variant="destructive"
-              disabled={abandon.isPending}
-              onClick={() =>
-                abandon.mutate(state.data!.attemptId, {
-                  onSuccess: () => {
-                    toast.success("Đã hủy bài thi.");
-                    router.replace("/thi-thu");
-                  },
-                  onError: (e) => toast.error(isApiError(e) ? e.message : "Không hủy được bài thi."),
-                })
-              }
-            >
-              <Trash2 aria-hidden /> {abandon.isPending ? "Đang hủy…" : "Hủy bài thi này"}
-            </Button>
-          )}
-          {(state.data?.status === "SUBMITTED" || state.data?.status === "AUTO_SUBMITTED") && (
+          {finished && (
             <Button asChild>
-              <Link href={resultHref(state.data.attemptId)}>Xem kết quả</Link>
+              <Link href={examResultHref(data.attemptId)}>Xem kết quả</Link>
             </Button>
           )}
         </div>

@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   ArrowRight,
   BadgeCheck,
@@ -20,12 +21,18 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { partStyle } from "@/config/subjects";
 import { cn } from "@/lib/utils/cn";
 import { formatScore } from "@/lib/utils/format";
-import { currentPartInfo, examRoomHref, useBlueprints, useCurrentExam, useExamHistory } from "../api";
+import {
+  currentPartInfo,
+  examInstructionHref,
+  examRoomHref,
+  useBlueprints,
+  useCurrentExam,
+  useExamHistory,
+} from "../api";
 import { MAX_SCORE, type Blueprint } from "../types";
 import { HistoryTable } from "./history-table";
 import { Part3OptionsDialog } from "./part3-options-dialog";
 import { formatCountdown, useRemaining } from "./resume-exam-banner";
-import { StartExamDialog } from "./start-exam-dialog";
 
 const PART_SUB: Record<number, string> = {
   1: "Tư duy định lượng",
@@ -143,6 +150,7 @@ export function ExamLobby() {
 }
 
 function BlueprintCard({ blueprint: b }: { blueprint: Blueprint }) {
+  const router = useRouter();
   const current = useCurrentExam();
   const info = current.data ? currentPartInfo(current.data) : null;
   const remaining = useRemaining(info?.deadline ?? null, info?.skewMs ?? 0);
@@ -229,14 +237,13 @@ function BlueprintCard({ blueprint: b }: { blueprint: Blueprint }) {
             </Link>
           </Button>
         ) : (
-          <StartExamDialog
-            blueprint={b}
-            trigger={
-              <Button size="lg" disabled={current.isPending}>
-                <CirclePlay aria-hidden /> Bắt đầu thi ngay
-              </Button>
-            }
-          />
+          <Button
+            size="lg"
+            disabled={current.isPending}
+            onClick={() => router.push(examInstructionHref(b.code))}
+          >
+            <CirclePlay aria-hidden /> Bắt đầu thi ngay
+          </Button>
         )}
         {choice?.options && (
           <Part3OptionsDialog

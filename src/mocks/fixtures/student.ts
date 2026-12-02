@@ -2,7 +2,14 @@
  * Du lieu gia cho khu hoc sinh (hinh dang khop backend that). Chi dung khi chay `pnpm dev:mock`.
  */
 import type { LessonDetail, LessonSummary, Subject, TopicNode } from "@/features/content/types";
-import type { AttemptSummary, Blueprint, ExamResult, ExamState, ReviewQuestion } from "@/features/exam/types";
+import type {
+  AttemptSummary,
+  Blueprint,
+  ExamCurrentPart,
+  ExamResult,
+  ExamState,
+  ReviewQuestion,
+} from "@/features/exam/types";
 import type { Ability, Breakdown, LearningOverview, Recommendation } from "@/features/learning/types";
 
 const NOW = Date.now();
@@ -481,32 +488,255 @@ export const result = (attemptId: number): ExamResult => {
   };
 };
 
-export const examState = (attemptId: number, inProgress = false): ExamState => ({
-  attemptId,
-  blueprintCode: "HSA_FULL_2026",
-  blueprintName: "Đề HSA Toàn phần 2026 - Số 08",
-  status: inProgress ? "IN_PROGRESS" : "SUBMITTED",
-  currentPart: 2,
-  partCount: 3,
-  breakSeconds: 120,
-  serverTime: new Date().toISOString(),
-  nextPartAutoStartAt: null,
-  parts: blueprints[0].parts.map((p) => ({
-    partNo: p.partNo,
-    title: p.title,
-    durationMinutes: p.durationMinutes,
-    status: inProgress ? (p.partNo === 1 ? "LOCKED" : p.partNo === 2 ? "IN_PROGRESS" : "PENDING") : "LOCKED",
-    availableAt: null,
-    startedAt: null,
-    deadline: inProgress && p.partNo === 2 ? new Date(Date.now() + (41 * 60 + 5) * 1000).toISOString() : null,
-    submittedAt: null,
-    autoSubmitted: false,
-    numberFrom: null,
-    questionCount: p.questionCount,
-  })),
-  part3Options: null,
-  current: null,
-});
+function mockCurrentPart(partNo: number, deadline: string): ExamCurrentPart {
+  if (partNo === 1) {
+    return {
+      partNo: 1,
+      title: "Toán học & Xử lý số liệu",
+      deadline,
+      passages: [],
+      questions: [
+        {
+          number: 1,
+          questionId: 1001,
+          type: "MCQ_4",
+          subjectCode: "MATH",
+          stem: "Tìm số nghiệm nguyên của bất phương trình $\\log_2(x^2 - 3x) \\le 2$.",
+          options: [
+            { label: "A", content: "2 nghiệm" },
+            { label: "B", content: "3 nghiệm" },
+            { label: "C", content: "4 nghiệm" },
+            { label: "D", content: "Vô số nghiệm" },
+          ],
+          passageId: null,
+          chosen: null,
+          filled: null,
+          flagged: false,
+          timeMs: 0,
+        },
+        {
+          number: 2,
+          questionId: 1002,
+          type: "MCQ_4",
+          subjectCode: "MATH",
+          stem: "Đạo hàm của hàm số $y = e^{2x}$ là:",
+          options: [
+            { label: "A", content: "$2e^{2x}$" },
+            { label: "B", content: "$e^{2x}$" },
+            { label: "C", content: "$2xe^{2x-1}$" },
+            { label: "D", content: "$\\frac{1}{2}e^{2x}$" },
+          ],
+          passageId: null,
+          chosen: null,
+          filled: null,
+          flagged: false,
+          timeMs: 0,
+        },
+        {
+          number: 3,
+          questionId: 1003,
+          type: "FILL_IN",
+          subjectCode: "MATH",
+          stem: "Cho hàm số $f(x) = x^3 - 3x + 2$. Tính giá trị lớn nhất của $f(x)$ trên đoạn $[-2; 2]$.",
+          options: null,
+          passageId: null,
+          chosen: null,
+          filled: null,
+          flagged: false,
+          timeMs: 0,
+        },
+      ],
+    };
+  }
+
+  if (partNo === 2) {
+    return {
+      partNo: 2,
+      title: "Ngôn ngữ – Văn học",
+      deadline,
+      passages: [
+        {
+          id: 701,
+          title: null,
+          content:
+            "Buổi sớm trên triền đồi ven sông luôn bắt đầu bằng một sự tĩnh lặng rất khẽ. Khi những dải sương mỏng còn vương trên ngọn cỏ, ánh nắng đầu ngày đã lách qua tán lá, rải xuống mặt đất từng vệt sáng ấm áp.\n\nGiữa nhịp sống hiện đại hối hả, chỉ cần dừng lại đôi chút bên một hàng cây xanh, ta mới nhận ra thiên nhiên không hề tách rời khỏi đời sống tinh thần.",
+          numberFrom: 53,
+          numberTo: 54,
+        },
+      ],
+      questions: [
+        {
+          number: 51,
+          questionId: 2001,
+          type: "MCQ_4",
+          subjectCode: "LITERATURE",
+          stem: "Chọn một từ/ cụm từ mà nghĩa của nó **KHÔNG** cùng nhóm với các từ/ cụm từ còn lại.",
+          options: [
+            { label: "A", content: "Vồn vã" },
+            { label: "B", content: "Đon đả" },
+            { label: "C", content: "Niềm nở" },
+            { label: "D", content: "Nhiệt tình" },
+          ],
+          passageId: null,
+          chosen: null,
+          filled: null,
+          flagged: false,
+          timeMs: 0,
+        },
+        {
+          number: 52,
+          questionId: 2002,
+          type: "MCQ_4",
+          subjectCode: "LITERATURE",
+          stem: "Tác phẩm nào sau đây **KHÔNG** thuộc phong trào Thơ mới (1932 – 1945)?",
+          options: [
+            { label: "A", content: "Vội vàng (Xuân Diệu)" },
+            { label: "B", content: "Tràng giang (Huy Cận)" },
+            { label: "C", content: "Tây Tiến (Quang Dũng)" },
+            { label: "D", content: "Đây thôn Vĩ Dạ (Hàn Mặc Tử)" },
+          ],
+          passageId: null,
+          chosen: null,
+          filled: null,
+          flagged: false,
+          timeMs: 0,
+        },
+        {
+          number: 53,
+          questionId: 2003,
+          type: "MCQ_4",
+          subjectCode: "LITERATURE",
+          stem: "Theo đoạn trích, hình ảnh nào mở đầu cho buổi sớm trên triền đồi ven sông?",
+          options: [
+            { label: "A", content: "Những cơn gió mạnh thổi qua cánh đồng lúa chín." },
+            { label: "B", content: "Sự tĩnh lặng rất khẽ cùng dải sương mỏng vương trên ngọn cỏ." },
+            { label: "C", content: "Tiếng xe cộ tấp nập từ khu phố thị gần đó vọng lại." },
+            { label: "D", content: "Cơn mưa rào bất chợt làm ướt đẫm tán lá rừng." },
+          ],
+          passageId: 701,
+          chosen: null,
+          filled: null,
+          flagged: false,
+          timeMs: 0,
+        },
+        {
+          number: 54,
+          questionId: 2004,
+          type: "MCQ_4",
+          subjectCode: "LITERATURE",
+          stem: "Vai trò của thiên nhiên đối với đời sống tinh thần được nêu ra trong đoạn trích là gì?",
+          options: [
+            { label: "A", content: "Giúp con người tìm thấy điểm tựa cân bằng và lắng nghe chính mình." },
+            { label: "B", content: "Thúc đẩy con người đẩy nhanh tốc độ làm việc trong phố thị." },
+            { label: "C", content: "Thay thế hoàn toàn các hoạt động giao tiếp xã hội." },
+            { label: "D", content: "Tạo ra sự tách biệt giữa cảnh quan thiên nhiên và tâm hồn." },
+          ],
+          passageId: 701,
+          chosen: null,
+          filled: null,
+          flagged: false,
+          timeMs: 0,
+        },
+      ],
+    };
+  }
+
+  return {
+    partNo: 3,
+    title: "Khoa học hoặc Tiếng Anh",
+    deadline,
+    passages: [],
+    questions: [
+      {
+        number: 101,
+        questionId: 3001,
+        type: "MCQ_4",
+        subjectCode: "PHYSICS",
+        stem: "Một vật dao động điều hòa với chu kì $T = 2\\text{ s}$. Tần số góc $\\omega$ bằng:",
+        options: [
+          { label: "A", content: "$\\pi\\text{ rad/s}$" },
+          { label: "B", content: "$2\\pi\\text{ rad/s}$" },
+          { label: "C", content: "$0{,}5\\pi\\text{ rad/s}$" },
+          { label: "D", content: "$4\\pi\\text{ rad/s}$" },
+        ],
+        passageId: null,
+        chosen: null,
+        filled: null,
+        flagged: false,
+        timeMs: 0,
+      },
+      {
+        number: 102,
+        questionId: 3002,
+        type: "FILL_IN",
+        subjectCode: "CHEMISTRY",
+        stem: "Phân tử khối của $\\text{CaCO}_3$ bằng bao nhiêu?",
+        options: null,
+        passageId: null,
+        chosen: null,
+        filled: null,
+        flagged: false,
+        timeMs: 0,
+      },
+    ],
+  };
+}
+
+export const examState = (
+  attemptId: number,
+  inProgress = false,
+  partNo = 2,
+  partPending = false,
+): ExamState => {
+  const parts = blueprints[0].parts.map((p) => {
+    const status = !inProgress
+      ? ("LOCKED" as const)
+      : p.partNo < partNo
+        ? ("LOCKED" as const)
+        : p.partNo === partNo
+          ? partPending
+            ? ("PENDING" as const)
+            : ("IN_PROGRESS" as const)
+          : ("PENDING" as const);
+    return {
+      partNo: p.partNo,
+      title: p.title,
+      durationMinutes: p.durationMinutes,
+      status,
+      availableAt: null,
+      startedAt: status === "IN_PROGRESS" ? new Date().toISOString() : null,
+      deadline:
+        status === "IN_PROGRESS"
+          ? new Date(Date.now() + p.durationMinutes * 60_000).toISOString()
+          : null,
+      submittedAt: null,
+      autoSubmitted: false,
+      numberFrom: null,
+      questionCount: p.questionCount,
+    };
+  });
+  const activePart = parts.find((p) => p.partNo === partNo);
+
+  return {
+    attemptId,
+    blueprintCode: "HSA_FULL_2026",
+    blueprintName: "Đề thi thử HSA Toàn phần 2026 — Chuẩn ma trận khảo thí",
+    status: inProgress ? "IN_PROGRESS" : "SUBMITTED",
+    currentPart: partNo,
+    partCount: 3,
+    breakSeconds: 120,
+    serverTime: new Date().toISOString(),
+    nextPartAutoStartAt:
+      inProgress && partPending && partNo > 1 ? new Date(Date.now() + 120_000).toISOString() : null,
+    parts,
+    part3Options:
+      inProgress && partPending && partNo === 3 ? blueprints[0].parts[2].options : null,
+    current:
+      inProgress && !partPending && activePart?.deadline
+        ? mockCurrentPart(partNo, activePart.deadline)
+        : null,
+  };
+};
 
 const mcq = (
   number: number,
