@@ -27,6 +27,7 @@ export const config = {
     "/thi-thu/:path*",
     "/nang-luc/:path*",
     "/ho-so/:path*",
+    "/phong-thi/:path*",
     "/hoan-thien-ho-so/:path*",
     "/admin/:path*",
   ],

@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { DashboardWelcome } from "@/features/account/components/dashboard-welcome";
+import { Dashboard } from "@/features/learning/components/dashboard";
 
 export const metadata: Metadata = { title: "Tổng quan" };
 
@@ -7,5 +7,5 @@ export const metadata: Metadata = { title: "Tổng quan" };
 export const instant = false;
 
 export default function DashboardPage() {
-  return <DashboardWelcome />;
+  return <Dashboard />;
 }

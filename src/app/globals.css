@@ -130,3 +130,74 @@
     font-variant-numeric: tabular-nums;
   }
 }
+
+/* Noi dung Markdown (bai hoc, de bai, loi giai) */
+@layer components {
+  .markdown {
+    @apply text-foreground/90 text-[15px] leading-[1.7];
+  }
+  .markdown > * + * {
+    @apply mt-3;
+  }
+  .markdown h1,
+  .markdown h2,
+  .markdown h3 {
+    @apply text-foreground mt-6 font-semibold;
+  }
+  .markdown h1 {
+    @apply text-xl;
+  }
+  .markdown h2 {
+    @apply text-lg;
+  }
+  .markdown h3 {
+    @apply text-base;
+  }
+  .markdown ul {
+    @apply list-disc pl-6;
+  }
+  .markdown ol {
+    @apply list-decimal pl-6;
+  }
+  .markdown li + li {
+    @apply mt-1;
+  }
+  .markdown a {
+    @apply text-primary underline underline-offset-2;
+  }
+  .markdown strong {
+    @apply text-foreground font-semibold;
+  }
+  .markdown code {
+    @apply bg-primary-soft text-primary rounded px-1.5 py-0.5 font-mono text-[0.9em];
+  }
+  .markdown pre {
+    @apply bg-background overflow-x-auto rounded-lg border p-4;
+  }
+  .markdown pre code {
+    @apply bg-transparent p-0 text-inherit;
+  }
+  .markdown blockquote {
+    @apply border-primary/40 bg-primary-soft/50 text-foreground/80 rounded-r-lg border-l-4 px-4 py-2;
+  }
+  .markdown table {
+    @apply block w-full border-collapse overflow-x-auto text-sm;
+  }
+  .markdown th,
+  .markdown td {
+    @apply border px-3 py-2 text-left;
+  }
+  .markdown th {
+    @apply bg-background font-semibold;
+  }
+  .markdown img {
+    @apply max-w-full rounded-lg;
+  }
+  .markdown .katex-display {
+    @apply overflow-x-auto overflow-y-hidden py-1;
+  }
+  .markdown-inline,
+  .markdown-inline > * + * {
+    @apply mt-0;
+  }
+}
