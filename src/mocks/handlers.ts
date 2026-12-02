@@ -1,6 +1,7 @@
 import { http, HttpResponse } from "msw";
 import type { StudyProfile, UserProfile } from "@/features/account/types";
 import * as fx from "./fixtures/student";
+import { adminHandlers } from "./handlers/admin";
 
 /**
  * Du lieu gia (bat bang NEXT_PUBLIC_API_MOCKING=enabled hoac `pnpm dev:mock`) — hinh dang khop backend that.
@@ -69,6 +70,7 @@ const profile = (): UserProfile => ({
 });
 
 export const handlers = [
+  ...adminHandlers, // khu quan tri (dang nhap email co chu "admin")
   // ---- BFF (route handler Next) ----
   http.post("/api/auth/refresh", () => HttpResponse.json(session)),
   http.post("/api/auth/logout", () => new HttpResponse(null, { status: 204 })),

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
-import { UnderConstruction } from "@/components/common/under-construction";
+import { Suspense } from "react";
+import { PassagesPage } from "@/features/questionbank/components/admin/passages-page";
 
 export const metadata: Metadata = { title: "Ngữ liệu chùm" };
 
@@ -7,5 +8,9 @@ export const metadata: Metadata = { title: "Ngữ liệu chùm" };
 export const instant = false;
 
 export default function Page() {
-  return <UnderConstruction title="Ngữ liệu chùm" prompt="prompt-ui-quan-tri-HSA.md (C6)" />;
+  return (
+    <Suspense>
+      <PassagesPage />
+    </Suspense>
+  );
 }

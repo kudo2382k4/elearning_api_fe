@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
-import { UnderConstruction } from "@/components/common/under-construction";
+import { Suspense } from "react";
+import { KnowledgeAdmin } from "@/features/content/components/admin/knowledge-admin";
 
 export const metadata: Metadata = { title: "Quản trị kiến thức" };
 
@@ -7,5 +8,9 @@ export const metadata: Metadata = { title: "Quản trị kiến thức" };
 export const instant = false;
 
 export default function Page() {
-  return <UnderConstruction title="Quản trị kiến thức" prompt="prompt-ui-quan-tri-HSA.md (C1–C2)" />;
+  return (
+    <Suspense>
+      <KnowledgeAdmin />
+    </Suspense>
+  );
 }
