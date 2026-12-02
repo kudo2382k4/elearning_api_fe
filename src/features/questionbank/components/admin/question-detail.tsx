@@ -3,7 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { AlertTriangle, GitCompare, Lock } from "lucide-react";
+import { AlertTriangle, GitCompare, Info } from "lucide-react";
 import { AdminPageHeader, Panel } from "@/components/admin/admin-ui";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -208,14 +208,15 @@ function ActionPanel({ question: d }: { question: QuestionDetail }) {
             <Button
               size="sm"
               className="h-9 bg-[#16A34A] hover:bg-[#15803D]"
-              disabled={busy || selfAuthored}
+              disabled={busy}
               onClick={() => actions.run(d.id, "approve")}
             >
               Duyệt
             </Button>
             {selfAuthored && (
-              <p className="-mt-1 flex items-center gap-1.5 text-xs text-slate-500">
-                <Lock className="size-3.5" aria-hidden /> Không được tự duyệt câu do chính mình soạn
+              <p className="-mt-1 flex items-start gap-1.5 text-xs text-slate-500">
+                <Info className="size-3.5 shrink-0" aria-hidden /> Câu do bạn soạn — nếu hệ thống bật duyệt
+                độc lập, máy chủ sẽ không cho tự duyệt.
               </p>
             )}
             <Button

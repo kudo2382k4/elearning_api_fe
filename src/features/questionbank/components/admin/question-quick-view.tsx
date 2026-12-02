@@ -113,8 +113,7 @@ export function QuestionQuickView({
                   <Button
                     size="sm"
                     className="h-9 bg-[#16A34A] hover:bg-[#15803D]"
-                    disabled={selfAuthored || actions.isPending}
-                    title={selfAuthored ? "Không được tự duyệt câu do chính mình soạn" : undefined}
+                    disabled={actions.isPending}
                     onClick={() => actions.run(d.id, "approve")}
                   >
                     Duyệt
@@ -138,7 +137,9 @@ export function QuestionQuickView({
                     Rút về nháp
                   </Button>
                   {selfAuthored && (
-                    <span className="text-xs text-slate-500">Không được tự duyệt câu do chính mình soạn</span>
+                    <span className="text-xs text-slate-500">
+                      Câu do bạn soạn — nếu hệ thống bật duyệt độc lập, máy chủ sẽ không cho tự duyệt.
+                    </span>
                   )}
                 </>
               )}
