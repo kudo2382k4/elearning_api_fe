@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
-import { UnderConstruction } from "@/components/common/under-construction";
+import { Suspense } from "react";
+import { PracticeHome } from "@/features/practice/components/practice-home";
 
 export const metadata: Metadata = { title: "Luyện tập" };
 
@@ -7,5 +8,9 @@ export const metadata: Metadata = { title: "Luyện tập" };
 export const instant = false;
 
 export default function Page() {
-  return <UnderConstruction title="Luyện tập" prompt="prompt-ui-luyen-tap-HSA.md (C1–C5)" />;
+  return (
+    <Suspense>
+      <PracticeHome />
+    </Suspense>
+  );
 }

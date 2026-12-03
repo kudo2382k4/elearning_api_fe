@@ -3,6 +3,7 @@ import type { StudyProfile, UserProfile } from "@/features/account/types";
 import * as fx from "./fixtures/student";
 import { adminHandlers } from "./handlers/admin";
 import { aigenHandlers } from "./handlers/aigen";
+import { practiceHandlers } from "./handlers/practice";
 
 /**
  * Du lieu gia (bat bang NEXT_PUBLIC_API_MOCKING=enabled hoac `pnpm dev:mock`) — hinh dang khop backend that.
@@ -72,6 +73,7 @@ const profile = (): UserProfile => ({
 
 export const handlers = [
   ...aigenHandlers, // AI sinh cau hoi (khu quan tri)
+  ...practiceHandlers, // luyen tap + so cau sai (khu hoc sinh)
   ...adminHandlers, // khu quan tri (dang nhap email co chu "admin")
   // ---- BFF (route handler Next) ----
   http.post("/api/auth/refresh", () => HttpResponse.json(session)),

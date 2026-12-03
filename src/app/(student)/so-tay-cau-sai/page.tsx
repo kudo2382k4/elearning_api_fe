@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
-import { UnderConstruction } from "@/components/common/under-construction";
+import { Suspense } from "react";
+import { WrongBookPage } from "@/features/practice/components/wrong-book-page";
 
 export const metadata: Metadata = { title: "Sổ câu sai" };
 
@@ -7,5 +8,9 @@ export const metadata: Metadata = { title: "Sổ câu sai" };
 export const instant = false;
 
 export default function Page() {
-  return <UnderConstruction title="Sổ câu sai" prompt="prompt-ui-luyen-tap-HSA.md (C6)" />;
+  return (
+    <Suspense>
+      <WrongBookPage />
+    </Suspense>
+  );
 }
