@@ -3,10 +3,11 @@
 import * as React from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { FileSpreadsheet, MoreHorizontal, Plus } from "lucide-react";
+import { CheckCheck, FileSpreadsheet, MoreHorizontal, Plus, Send, X } from "lucide-react";
 import {
   AdminPageHeader,
   ComingSoon,
+  ConfirmDialog,
   EmptyFiltered,
   Pagination,
   relativeTime,
@@ -21,9 +22,10 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Skeleton } from "@/components/ui/skeleton";
+import { toast } from "sonner";
 import { cn } from "@/lib/utils/cn";
 import { formatDateTime, formatNumber } from "@/lib/utils/format";
-import { useQuestions, useStatusCounts } from "../../api";
+import { useBulkLifecycle, useQuestions, useStatusCounts } from "../../api";
 import { DIFFICULTIES, PAGE_SIZES, STATUSES, STATUS_META } from "../../config";
 import { useTopicIndex } from "../../hooks/use-topic-index";
 import type {
@@ -95,6 +97,45 @@ export function QuestionsPage() {
   const items = list.data?.items ?? [];
   const hasFilter = Object.values(rest).some((v) => v != null);
 
+  // ---- chon nhieu cau (tren trang hien tai); doi bo loc / trang thi bo chon ----
+  const [selected, setSelected] = React.useState<number[]>([]);
+  const filterKey = JSON.stringify(filters);
+  const [selKey, setSelKey] = React.useState(filterKey);
+  if (selKey !== filterKey) {
+    setSelKey(filterKey);
+    setSelected([]);
+  }
+  const bulk = useBulkLifecycle();
+  const [confirmApprove, setConfirmApprove] = React.useState(false);
+  const pageIds = items.map((q) => q.id);
+  const chosen = items.filter((q) => selected.includes(q.id));
+  const toSubmit = chosen.filter((q) => q.status === "DRAFT" || q.status === "REJECTED").map((q) => q.id);
+  const toApprove = chosen.filter((q) => q.status === "IN_REVIEW").map((q) => q.id);
+  const allOnPage = pageIds.length > 0 && pageIds.every((id) => selected.includes(id));
+  const someOnPage = !allOnPage && pageIds.some((id) => selected.includes(id));
+  const toggle = (id: number) =>
+    setSelected((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
+  const runBulk = (ids: number[], kind: "submit" | "approve") =>
+    bulk.mutate(
+      { ids, action: { kind } },
+      {
+        onSuccess: ({ ok, failed }) => {
+          setConfirmApprove(false);
+          setSelected((s) => s.filter((id) => !ok.includes(id)));
+          const verb = kind === "submit" ? "Đã gửi duyệt" : "Đã duyệt";
+          if (ok.length) toast.success(`${verb} ${ok.length} câu`);
+          if (failed.length)
+            toast.error(`${failed.length} câu không thực hiện được`, {
+              description: failed
+                .slice(0, 3)
+                .map((f) => `#${f.id}: ${f.message}`)
+                .join(" · "),
+              duration: 10_000,
+            });
+        },
+      },
+    );
+
   const onAction = (q: QuestionSummary, kind: ActionKind) => {
     if (kind === "view") update({ xem: q.id }, false);
     else if (kind !== "edit") actions.run(q.id, kind);
@@ -157,11 +198,75 @@ export function QuestionsPage() {
         onChange={(patch: Partial<FilterValues>) => update(patch)}
       />
 
+      {selected.length > 0 && (
+        <div
+          role="region"
+          aria-label="Thao tác với các câu đã chọn"
+          className="mt-3 flex flex-wrap items-center gap-2 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-[13px]"
+        >
+          <span className="font-medium text-blue-900">Đã chọn {selected.length} câu</span>
+          {bulk.progress && (
+            <span className="text-blue-700 tabular-nums" aria-live="polite">
+              · đang xử lý {bulk.progress.done}/{bulk.progress.total}
+            </span>
+          )}
+          <span className="ml-auto flex flex-wrap items-center gap-2">
+            <Button
+              size="sm"
+              variant="secondary"
+              className="h-8"
+              disabled={!toSubmit.length || bulk.isPending}
+              title={toSubmit.length ? undefined : "Chỉ gửi duyệt được câu Nháp hoặc Bị từ chối"}
+              onClick={() => runBulk(toSubmit, "submit")}
+            >
+              <Send /> Gửi duyệt ({toSubmit.length})
+            </Button>
+            <Button
+              size="sm"
+              className="h-8"
+              disabled={!toApprove.length || bulk.isPending}
+              title={toApprove.length ? undefined : "Chỉ duyệt được câu Chờ duyệt"}
+              onClick={() => setConfirmApprove(true)}
+            >
+              <CheckCheck /> Duyệt ({toApprove.length})
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              className="h-8 text-slate-600"
+              disabled={bulk.isPending}
+              onClick={() => setSelected([])}
+            >
+              <X /> Bỏ chọn
+            </Button>
+          </span>
+        </div>
+      )}
+
       <div className="mt-3 overflow-hidden rounded-lg border border-slate-200 bg-white">
         <div className="max-h-[calc(100dvh-300px)] overflow-auto">
           <table className="w-full min-w-[1100px] table-fixed border-collapse text-[13px]">
             <thead className="sticky top-0 z-10 bg-slate-50 text-left text-xs font-semibold text-slate-600">
               <tr className="border-b border-slate-200">
+                <Th className="w-[36px] pr-0">
+                  <input
+                    type="checkbox"
+                    aria-label="Chọn tất cả câu trên trang"
+                    className="accent-primary size-4 cursor-pointer align-middle"
+                    checked={allOnPage}
+                    ref={(el) => {
+                      if (el) el.indeterminate = someOnPage;
+                    }}
+                    disabled={!pageIds.length}
+                    onChange={() =>
+                      setSelected((s) =>
+                        allOnPage
+                          ? s.filter((id) => !pageIds.includes(id))
+                          : [...new Set([...s, ...pageIds])],
+                      )
+                    }
+                  />
+                </Th>
                 <Th className="w-[68px]">ID · bản</Th>
                 <Th>Đề bài</Th>
                 <Th className="w-[52px]">Loại</Th>
@@ -182,7 +287,7 @@ export function QuestionsPage() {
               {list.isPending
                 ? Array.from({ length: 8 }, (_, i) => (
                     <tr key={i} className="border-b border-slate-100">
-                      <td colSpan={12} className="px-3 py-2.5">
+                      <td colSpan={13} className="px-3 py-2.5">
                         <Skeleton className="h-6" />
                       </td>
                     </tr>
@@ -199,9 +304,19 @@ export function QuestionsPage() {
                         className={cn(
                           "group h-11 cursor-pointer border-b border-slate-100 hover:bg-[#F8FAFC]",
                           viewId === q.id && "bg-blue-50/60",
+                          selected.includes(q.id) && "bg-blue-50/40",
                           busy && "opacity-60",
                         )}
                       >
+                        <td className="pr-0 pl-3" onClick={(e) => e.stopPropagation()}>
+                          <input
+                            type="checkbox"
+                            aria-label={`Chọn câu #${q.id}`}
+                            className="accent-primary size-4 cursor-pointer align-middle"
+                            checked={selected.includes(q.id)}
+                            onChange={() => toggle(q.id)}
+                          />
+                        </td>
                         <td className="px-3 font-mono text-xs text-slate-500">
                           <Link
                             href={`/admin/cau-hoi/${q.id}`}
@@ -317,6 +432,15 @@ export function QuestionsPage() {
         onClose={() => update({ xem: undefined }, false)}
       />
       {actions.dialogs}
+      <ConfirmDialog
+        open={confirmApprove}
+        onOpenChange={setConfirmApprove}
+        title={`Duyệt ${toApprove.length} câu?`}
+        description="Câu đã duyệt có thể được đưa vào đề luyện tập và thi thử. Chỉ duyệt khi đã đọc kỹ đề, đáp án và lời giải."
+        confirmLabel={`Duyệt ${toApprove.length} câu`}
+        pending={bulk.isPending}
+        onConfirm={() => runBulk(toApprove, "approve")}
+      />
     </>
   );
 }

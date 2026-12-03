@@ -1,5 +1,6 @@
 "use client";
 
+import * as React from "react";
 import { keepPreviousData, useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { apiDelete, apiGet, apiPost, apiPut } from "@/lib/api/client";
@@ -237,6 +238,43 @@ export function useLifecycle() {
       invalidate(action.kind === "delete" ? undefined : id);
     },
   });
+}
+
+export interface BulkResult {
+  ok: number[];
+  failed: { id: number; message: string }[];
+}
+
+/**
+ * Chay mot hanh dong vong doi (gui duyet / duyet) cho nhieu cau, lan luot tung cau (backend chi co API
+ * tung cau). Loi o mot cau khong dung ca loat; tra ve cau thanh cong / that bai de bao lai.
+ */
+export function useBulkLifecycle() {
+  const qc = useQueryClient();
+  const [progress, setProgress] = React.useState<{ done: number; total: number } | null>(null);
+  const mutation = useMutation({
+    mutationFn: async ({ ids, action }: { ids: number[]; action: LifecycleAction }): Promise<BulkResult> => {
+      const result: BulkResult = { ok: [], failed: [] };
+      setProgress({ done: 0, total: ids.length });
+      for (const [i, id] of ids.entries()) {
+        try {
+          await callLifecycle(id, action);
+          result.ok.push(id);
+        } catch (e) {
+          result.failed.push({ id, message: isApiError(e) ? e.message : "Thao tác không thành công" });
+        }
+        setProgress({ done: i + 1, total: ids.length });
+      }
+      return result;
+    },
+    onSettled: (_r, _e, { ids }) => {
+      setProgress(null);
+      void qc.invalidateQueries({ queryKey: qbKeys.lists });
+      void qc.invalidateQueries({ queryKey: ["qb", "count"] });
+      ids.forEach((id) => void qc.invalidateQueries({ queryKey: qbKeys.detail(id) }));
+    },
+  });
+  return { ...mutation, progress };
 }
 
 // ---- Ngu lieu ----
