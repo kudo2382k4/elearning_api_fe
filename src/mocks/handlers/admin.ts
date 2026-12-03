@@ -240,6 +240,59 @@ const toBlueprint = (id: number, b: BlueprintRequest): BlueprintAdmin => ({
     })),
 });
 
+/**
+ * Tao cau nhap nguon AI_GENERATED (dung boi mock module aigen khi cau dat / admin giu lai).
+ * Tra ve id cau moi, hoac Response loi nhu API that (3004/3005/3006).
+ */
+export function mockCreateAiDraft(b: CreateQuestionRequest, requestedBy: number): number | Response {
+  const subjectId = resolveSubject(b.primaryTopicId, []);
+  if (subjectId instanceof Response) return subjectId;
+  const content = validateContent(b.questionType, b);
+  if (content instanceof Response) return content;
+  const t = now();
+  const q: MockQuestion = {
+    meta: {
+      id: nextId(),
+      questionType: b.questionType,
+      subjectId,
+      primaryTopicId: b.primaryTopicId,
+      secondaryTopicIds: [],
+      grade: b.grade,
+      difficulty: b.difficulty,
+      status: "DRAFT",
+      source: "AI_GENERATED",
+      passageId: null,
+      clusterOrder: null,
+      createdBy: requestedBy,
+      reviewedBy: null,
+      reviewedAt: null,
+      reviewNote: null,
+      irt: { model: "NONE", a: null, b: null, c: null, sampleSize: null, calibratedAt: null },
+      stats: { attemptCount: 0, correctCount: 0, avgTimeMs: null, flagCount: 0 },
+      createdAt: t,
+      updatedAt: t,
+    },
+    versions: [
+      {
+        ...content,
+        versionNo: 1,
+        changeType: "AI_GENERATED",
+        changedBy: requestedBy,
+        changeNote: null,
+        createdAt: t,
+      },
+    ],
+  };
+  getDb().questions.push(q);
+  save();
+  return q.meta.id;
+}
+
+/** Ten chuyen de / mon cua chuyen de (mock aigen dung de kiem tra cung mon). */
+export function mockTopicSubject(topicId: number): number | null {
+  return findTopic(topicId)?.subject.id ?? null;
+}
+
 const A = "/api/v1/admin";
 
 export const adminHandlers = [
@@ -511,6 +564,7 @@ export const adminHandlers = [
         if (p.get("difficulty") && m.difficulty !== p.get("difficulty")) return false;
         if (num("grade") && m.grade !== num("grade")) return false;
         if (num("passageId") && m.passageId !== num("passageId")) return false;
+        if (p.get("source") && m.source !== p.get("source")) return false;
         if (
           topicIds &&
           !topicIds.includes(m.primaryTopicId) &&

@@ -13,6 +13,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { ADMIN_NAV, ADMIN_NAV_SOON } from "@/config/nav";
 import { useProfile } from "@/features/account/api";
+import { useActiveJobCount } from "@/features/aigen/api";
 import { usePendingReviewCount } from "@/features/questionbank/api";
 import { logout } from "@/lib/auth/session";
 import { cn } from "@/lib/utils/cn";
@@ -24,6 +25,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const qc = useQueryClient();
   const pending = usePendingReviewCount();
+  const aiActive = useActiveJobCount();
   const profile = useProfile();
 
   const onLogout = async () => {
@@ -65,7 +67,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
               Soạn thảo
             </p>
             <ul className="space-y-0.5">
-              {ADMIN_NAV.map(({ href, label, icon: Icon, pendingBadge }) => {
+              {ADMIN_NAV.map(({ href, label, icon: Icon, pendingBadge, aiBadge, children }) => {
                 const active = pathname === href || pathname.startsWith(`${href}/`);
                 return (
                   <li key={href}>
@@ -88,7 +90,40 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
                           <span className="sr-only"> câu chờ duyệt</span>
                         </span>
                       )}
+                      {aiBadge && !!aiActive.data && (
+                        <span
+                          className="rounded-full bg-[#7C3AED] px-1.5 py-px text-[11px] font-semibold text-white tabular-nums"
+                          title="Yêu cầu AI đang chờ / đang chạy"
+                        >
+                          {formatNumber(aiActive.data)}
+                          <span className="sr-only"> yêu cầu AI đang xử lý</span>
+                        </span>
+                      )}
                     </Link>
+                    {children && active && (
+                      <ul className="mt-0.5 mb-1 space-y-0.5 pl-8">
+                        {children.map((c) => {
+                          const subActive =
+                            pathname === c.href ||
+                            pathname.startsWith(`${c.href}/`) ||
+                            (c.href === "/admin/ai/yeu-cau" && pathname === "/admin/ai/tao");
+                          return (
+                            <li key={c.href}>
+                              <Link
+                                href={c.href}
+                                aria-current={subActive ? "page" : undefined}
+                                className={cn(
+                                  "block rounded-md px-2.5 py-1.5 text-[13px] transition-colors",
+                                  subActive ? "text-white" : "text-slate-500 hover:text-slate-200",
+                                )}
+                              >
+                                {c.label}
+                              </Link>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    )}
                   </li>
                 );
               })}

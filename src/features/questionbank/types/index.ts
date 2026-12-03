@@ -130,6 +130,7 @@ export interface QuestionFilters {
   difficulty?: Difficulty;
   grade?: number;
   passageId?: number;
+  source?: QuestionSource;
   page: number;
   size: number;
 }

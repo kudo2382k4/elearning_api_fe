@@ -39,6 +39,10 @@ export interface AdminNavItem {
   icon: LucideIcon;
   /** Hien badge so cau cho duyet. */
   pendingBadge?: boolean;
+  /** Hien badge tim so yeu cau AI dang cho / dang chay. */
+  aiBadge?: boolean;
+  /** Menu con (hien khi muc cha dang chon). */
+  children?: { href: string; label: string }[];
 }
 
 export const ADMIN_NAV: AdminNavItem[] = [
@@ -46,11 +50,21 @@ export const ADMIN_NAV: AdminNavItem[] = [
   { href: "/admin/cau-hoi", label: "Ngân hàng câu hỏi", icon: Library, pendingBadge: true },
   { href: "/admin/ngu-lieu", label: "Ngữ liệu chùm", icon: FileText },
   { href: "/admin/ma-tran-de", label: "Ma trận đề", icon: Grid3x3 },
+  {
+    href: "/admin/ai",
+    label: "AI sinh đề",
+    icon: Sparkles,
+    aiBadge: true,
+    children: [
+      { href: "/admin/ai/yeu-cau", label: "Yêu cầu sinh" },
+      { href: "/admin/ai/tai-lieu", label: "Tài liệu nguồn" },
+      { href: "/admin/ai/chi-phi", label: "Chi phí" },
+    ],
+  },
 ];
 
 /** Muc sap co trong sidebar quan tri (chua co API). */
 export const ADMIN_NAV_SOON: { label: string; icon: LucideIcon }[] = [
   { label: "Báo lỗi câu hỏi", icon: Flag },
   { label: "Người dùng", icon: Users },
-  { label: "AI sinh đề", icon: Sparkles },
 ];

@@ -3,9 +3,9 @@
 import { X } from "lucide-react";
 import { SmallSelect } from "@/components/admin/admin-ui";
 import { usePassages } from "../../api";
-import { DIFFICULTIES, DIFFICULTY_META, GRADES, TYPE_META } from "../../config";
+import { DIFFICULTIES, DIFFICULTY_META, GRADES, SOURCE_META, TYPE_META } from "../../config";
 import type { TopicIndex } from "../../hooks/use-topic-index";
-import type { Difficulty, QuestionFilters, QuestionType } from "../../types";
+import type { Difficulty, QuestionFilters, QuestionSource, QuestionType } from "../../types";
 import { TopicPicker } from "./topic-picker";
 
 export type FilterValues = Omit<QuestionFilters, "status" | "page" | "size">;
@@ -36,10 +36,11 @@ export function QuestionFilterBar({
   if (value.difficulty) chips.push({ key: "difficulty", label: DIFFICULTY_META[value.difficulty].label });
   if (value.grade) chips.push({ key: "grade", label: `Lớp ${value.grade}` });
   if (value.passageId) chips.push({ key: "passageId", label: `Ngữ liệu #${value.passageId}` });
+  if (value.source) chips.push({ key: "source", label: `Nguồn: ${SOURCE_META[value.source].label}` });
 
   return (
     <div className="space-y-2">
-      <div className="grid grid-cols-[repeat(6,minmax(0,1fr))] gap-2">
+      <div className="grid grid-cols-[repeat(7,minmax(0,1fr))] gap-2">
         <SmallSelect
           aria-label="Lọc theo môn"
           value={value.subjectId ?? ""}
@@ -101,6 +102,15 @@ export function QuestionFilterBar({
               Lớp {g}
             </option>
           ))}
+        </SmallSelect>
+        <SmallSelect
+          aria-label="Lọc theo nguồn"
+          value={value.source ?? ""}
+          onChange={(e) => onChange({ source: (e.target.value || undefined) as QuestionSource | undefined })}
+        >
+          <option value="">Mọi nguồn</option>
+          <option value="INTERNAL">Nội bộ</option>
+          <option value="AI_GENERATED">AI sinh</option>
         </SmallSelect>
         <SmallSelect
           aria-label="Lọc theo ngữ liệu chùm"

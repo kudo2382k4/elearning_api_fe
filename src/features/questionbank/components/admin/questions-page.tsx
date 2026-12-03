@@ -26,7 +26,14 @@ import { formatDateTime, formatNumber } from "@/lib/utils/format";
 import { useQuestions, useStatusCounts } from "../../api";
 import { DIFFICULTIES, PAGE_SIZES, STATUSES, STATUS_META } from "../../config";
 import { useTopicIndex } from "../../hooks/use-topic-index";
-import type { Difficulty, QuestionFilters, QuestionStatus, QuestionSummary, QuestionType } from "../../types";
+import type {
+  Difficulty,
+  QuestionFilters,
+  QuestionSource,
+  QuestionStatus,
+  QuestionSummary,
+  QuestionType,
+} from "../../types";
 import { DifficultyChip, SourceBadge, StatusBadge, TypeTag } from "./badges";
 import { ACTION_LABEL, actionsFor, useQuestionActions, type ActionKind } from "./question-actions";
 import { QuestionFilterBar, type FilterValues } from "./question-filter-bar";
@@ -49,6 +56,7 @@ function useFiltersFromUrl() {
     difficulty: oneOf<Difficulty>(sp.get("difficulty"), DIFFICULTIES),
     grade: num(sp.get("grade")),
     passageId: num(sp.get("passageId")),
+    source: oneOf<QuestionSource>(sp.get("source"), ["INTERNAL", "AI_GENERATED"]),
     page: num(sp.get("page")) ?? 1,
     size: (PAGE_SIZES as readonly number[]).includes(num(sp.get("size")) ?? 0) ? num(sp.get("size"))! : 20,
   };
@@ -80,6 +88,7 @@ export function QuestionsPage() {
     difficulty: filters.difficulty,
     grade: filters.grade,
     passageId: filters.passageId,
+    source: filters.source,
   };
   const counts = useStatusCounts(rest);
   const actions = useQuestionActions();
@@ -275,6 +284,7 @@ export function QuestionsPage() {
                         difficulty: undefined,
                         grade: undefined,
                         passageId: undefined,
+                        source: undefined,
                       })
                   : undefined
               }

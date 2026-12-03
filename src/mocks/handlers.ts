@@ -2,6 +2,7 @@ import { http, HttpResponse } from "msw";
 import type { StudyProfile, UserProfile } from "@/features/account/types";
 import * as fx from "./fixtures/student";
 import { adminHandlers } from "./handlers/admin";
+import { aigenHandlers } from "./handlers/aigen";
 
 /**
  * Du lieu gia (bat bang NEXT_PUBLIC_API_MOCKING=enabled hoac `pnpm dev:mock`) — hinh dang khop backend that.
@@ -70,6 +71,7 @@ const profile = (): UserProfile => ({
 });
 
 export const handlers = [
+  ...aigenHandlers, // AI sinh cau hoi (khu quan tri)
   ...adminHandlers, // khu quan tri (dang nhap email co chu "admin")
   // ---- BFF (route handler Next) ----
   http.post("/api/auth/refresh", () => HttpResponse.json(session)),
@@ -177,7 +179,10 @@ export const handlers = [
     store.set("currentAttempt", currentAttempt);
     store.set("currentPartNo", currentPartNo);
     store.set("currentPartPending", currentPartPending);
-    return ok(fx.examState(currentAttempt, true, currentPartNo, currentPartPending), "Tạo bài thi thành công");
+    return ok(
+      fx.examState(currentAttempt, true, currentPartNo, currentPartPending),
+      "Tạo bài thi thành công",
+    );
   }),
   http.post("/api/v1/exams/:id/parts/:partNo/start", ({ params }) => {
     currentPartNo = Number(params.partNo) || currentPartNo;
@@ -212,10 +217,7 @@ export const handlers = [
     currentPartPending = true;
     store.set("currentPartNo", currentPartNo);
     store.set("currentPartPending", currentPartPending);
-    return ok(
-      fx.examState(Number(params.id), true, currentPartNo, true),
-      `Đã kết thúc phần thi ${partNo}`,
-    );
+    return ok(fx.examState(Number(params.id), true, currentPartNo, true), `Đã kết thúc phần thi ${partNo}`);
   }),
   http.post("/api/v1/exams/:id/abandon", () => {
     currentAttempt = null;
