@@ -147,3 +147,31 @@ test("soạn bằng AI → duyệt từng khối → xuất bản → học sinh
   await shot(page, "07-tu-kiem-tra");
   expect(nesting).toEqual([]);
 });
+
+test("chuẩn hóa bài cũ → so sánh: hai cột cuộn được tới hết nội dung", async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.goto("/dang-nhap");
+  await page.evaluate(() => {
+    ["mock:aigen-db", "mock:admin-db", "mock:lesson-ai-db"].forEach((k) => localStorage.removeItem(k));
+  });
+  await login(page, "admin@hsa.test");
+  await page.waitForURL(/\/admin/);
+  await page.goto("/admin/kien-thuc/bai-hoc/2");
+  await page.getByRole("button", { name: "Chuẩn hóa theo khung" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Chuẩn hóa", exact: true }).click();
+  await page.waitForURL(/ban-nhap\/\d+$/, { timeout: 30_000 });
+  await page.getByRole("button", { name: "So sánh với bài cũ" }).click();
+
+  for (const label of ["Bài cũ", "Bản chuẩn hóa"]) {
+    const col = page.getByRole("dialog").getByLabel(label, { exact: true });
+    const box = await col.evaluate((el) => ({ sh: el.scrollHeight, ch: el.clientHeight }));
+    expect(box.sh).toBeGreaterThan(box.ch); // noi dung dai hon khung -> phai cuon duoc
+    await col.evaluate((el) => el.scrollTo(0, el.scrollHeight));
+    const atEnd = await col.evaluate((el) => Math.abs(el.scrollHeight - el.clientHeight - el.scrollTop) < 2);
+    expect(atEnd).toBe(true);
+    // khoi cuoi cung nam tron trong khung nhin cua cot
+    const last = col.locator(":scope > div > div").last();
+    await expect(last).toBeInViewport({ ratio: 0.9 });
+  }
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/08-so-sanh.png` });
+});

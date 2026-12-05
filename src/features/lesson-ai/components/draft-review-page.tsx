@@ -1274,11 +1274,12 @@ function CompareDialog({
   const prev = draft.previous!;
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90dvh] max-w-[1100px] overflow-hidden rounded-xl p-0">
-        <DialogTitle className="border-b px-5 py-3 text-lg">So sánh với bài cũ</DialogTitle>
+      {/* chieu cao co dinh + flex: moi cot tu cuon rieng (truoc day cot cao bang noi dung nen bi cat) */}
+      <DialogContent className="flex h-[90dvh] max-w-[1100px] flex-col overflow-hidden rounded-xl p-0">
+        <DialogTitle className="shrink-0 border-b px-5 py-3 pr-14 text-lg">So sánh với bài cũ</DialogTitle>
         <DialogDescription className="sr-only">Bài cũ bên trái, bản chuẩn hóa bên phải</DialogDescription>
-        <div className="grid max-h-[78dvh] grid-cols-2 divide-x overflow-hidden">
-          <div className="overflow-y-auto p-5">
+        <div className="grid min-h-0 flex-1 grid-cols-2 grid-rows-[minmax(0,1fr)] divide-x">
+          <div className="min-h-0 overflow-y-auto overscroll-contain p-5" tabIndex={0} aria-label="Bài cũ">
             <p className="mb-2 text-[12px] font-semibold tracking-wide text-slate-500 uppercase">Bài cũ</p>
             <h3 className="text-lg font-semibold">{prev.title}</h3>
             {prev.summary && <p className="mt-1 text-[13.5px] text-slate-600">{prev.summary}</p>}
@@ -1297,7 +1298,11 @@ function CompareDialog({
               ))}
             </div>
           </div>
-          <div className="overflow-y-auto p-5">
+          <div
+            className="min-h-0 overflow-y-auto overscroll-contain p-5"
+            tabIndex={0}
+            aria-label="Bản chuẩn hóa"
+          >
             <p className={cn("mb-2 text-[12px] font-semibold tracking-wide uppercase", AI_PURPLE)}>
               Bản chuẩn hóa
             </p>
