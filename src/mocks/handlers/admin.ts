@@ -439,6 +439,7 @@ export const adminHandlers = [
           summary: l.summary,
           displayOrder: l.displayOrder,
           isActive: l.isActive,
+          templateVersion: l.templateVersion ?? null,
         })),
     );
   }),
@@ -512,6 +513,7 @@ export const adminHandlers = [
       url: b.type === "TEXT" ? null : (b.url ?? null),
       body: b.type === "TEXT" ? (b.body ?? null) : null,
       displayOrder: b.displayOrder ?? l.materials.reduce((mx, x) => Math.max(mx, x.displayOrder), 0) + 1,
+      sectionKey: b.sectionKey ?? null,
     };
     l.materials.push(m);
     save();
@@ -531,6 +533,7 @@ export const adminHandlers = [
       url: b.type === "TEXT" ? null : (b.url ?? null),
       body: b.type === "TEXT" ? (b.body ?? null) : null,
       displayOrder: b.displayOrder ?? m.displayOrder,
+      sectionKey: b.sectionKey ?? m.sectionKey ?? null,
     });
     save();
     return ok(m);
@@ -867,4 +870,27 @@ function materialError(b: MaterialBody) {
   if (b.type === "TEXT" ? !b.body?.trim() : !b.url?.trim())
     return fail(400, 2008, "Học liệu dạng TEXT cần có nội dung, dạng VIDEO/PDF/LINK cần có đường dẫn");
   return null;
+}
+
+// ---- dung chung voi handlers/lesson-ai.ts (soan bai bang AI ghi thang vao bai hoc) ----
+export const mockAdminLessons = () => getDb().lessons;
+export const mockAdminSave = () => save();
+export const mockAdminNextId = () => nextId();
+export const mockAdminSubjects = () => getDb().subjects;
+export function mockTopicInfo(id: number) {
+  const t = findTopic(id);
+  if (!t) return null;
+  const path: TopicNode[] = [];
+  const walk = (ns: TopicNode[], trail: TopicNode[]): boolean => {
+    for (const n of ns) {
+      if (n.id === id) {
+        path.push(...trail, n);
+        return true;
+      }
+      if (walk(n.children, [...trail, n])) return true;
+    }
+    return false;
+  };
+  walk(getDb().trees[t.subject.code] ?? [], []);
+  return { node: t.node, subject: t.subject, path };
 }

@@ -3,6 +3,8 @@ import type { StudyProfile, UserProfile } from "@/features/account/types";
 import * as fx from "./fixtures/student";
 import { adminHandlers } from "./handlers/admin";
 import { aigenHandlers } from "./handlers/aigen";
+import { lessonAiHandlers } from "./handlers/lesson-ai";
+import { mockAdminLessons } from "./handlers/admin";
 import { practiceHandlers } from "./handlers/practice";
 
 /**
@@ -72,6 +74,7 @@ const profile = (): UserProfile => ({
 });
 
 export const handlers = [
+  ...lessonAiHandlers, // AI soan / chuan hoa bai hoc (dat truoc aigen: chung /jobs/{id}/cancel|retry)
   ...aigenHandlers, // AI sinh cau hoi (khu quan tri)
   ...practiceHandlers, // luyen tap + so cau sai (khu hoc sinh)
   ...adminHandlers, // khu quan tri (dang nhap email co chu "admin")
@@ -149,10 +152,31 @@ export const handlers = [
     if (!subject) return fail(404, 2001, "Không tìm thấy môn học");
     return ok({ subject, topics: fx.trees[subject.code] ?? [] });
   }),
-  http.get("/api/v1/topics/:id/lessons", ({ params }) => ok(fx.lessonsByTopic[Number(params.id)] ?? [])),
+  // bai hoc: dung chung du lieu khu quan tri (bai admin sua / AI xuat ban hien ngay voi hoc sinh)
+  http.get("/api/v1/topics/:id/lessons", ({ params }) => {
+    const id = Number(params.id);
+    const fromAdmin = Object.values(mockAdminLessons()).filter((l) => l.topicId === id && l.isActive);
+    if (!fromAdmin.length) return ok(fx.lessonsByTopic[id] ?? []);
+    return ok(
+      fromAdmin
+        .sort((a, b) => a.displayOrder - b.displayOrder)
+        .map(({ id: lid, topicId, title, summary, displayOrder, isActive, templateVersion }) => ({
+          id: lid,
+          topicId,
+          title,
+          summary,
+          displayOrder,
+          isActive,
+          templateVersion: templateVersion ?? null,
+        })),
+    );
+  }),
   http.get("/api/v1/lessons/:id", ({ params }) => {
-    const l = fx.lessons[Number(params.id)];
-    return l ? ok(l) : fail(404, 2006, "Không tìm thấy bài học");
+    const admin = mockAdminLessons()[Number(params.id)];
+    const l = admin?.isActive ? admin : fx.lessons[Number(params.id)];
+    return l
+      ? ok({ ...l, materials: [...l.materials].sort((a, b) => a.displayOrder - b.displayOrder) })
+      : fail(404, 2006, "Không tìm thấy bài học");
   }),
 
   // ---- Hoc tap ----

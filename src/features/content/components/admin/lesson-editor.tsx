@@ -54,6 +54,7 @@ import {
 } from "../../api/admin";
 import type { LessonDetail, Material, MaterialType } from "../../types";
 import { embedUrl, MATERIAL_META, MaterialBody, materialTitle } from "../material-block";
+import { LessonAiActions } from "@/features/lesson-ai/components/lesson-ai-actions";
 
 const URL_RE = /^https?:\/\/\S+$/;
 
@@ -188,6 +189,7 @@ function LessonEditor({ lesson }: { lesson: LessonDetail }) {
         title={<span className="line-clamp-1">{lesson.title}</span>}
         actions={
           <>
+            <LessonAiActions lesson={lesson} />
             <label className="flex items-center gap-2 text-[13px] text-slate-700">
               <Switch
                 checked={form.isActive}

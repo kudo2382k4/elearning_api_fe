@@ -15,6 +15,8 @@ export interface CreatePracticeRequest {
   difficulties?: Difficulty[];
   count: number;
   timeLimitMinutes?: number;
+  /** TOPIC: lam dung cac cau nay (vd "Tu kiem tra nhanh" cua bai hoc). */
+  questionIds?: number[];
 }
 
 export interface PracticeFeedback {

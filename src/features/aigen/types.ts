@@ -123,6 +123,11 @@ export interface UsageResponse {
   inputTokens: number;
   outputTokens: number;
   byUser: { userId: number; jobCount: number; costUsd: number | string }[];
+  /** Tach theo loai: sinh cau hoi / soan bai (soan moi, chuan hoa, soan lai khoi). */
+  questionSpentUsd?: number | string;
+  lessonSpentUsd?: number | string;
+  questionJobCount?: number;
+  lessonJobCount?: number;
 }
 
 /** Ma loi nghiep vu module aigen (ErrorCode 7001–7011). */

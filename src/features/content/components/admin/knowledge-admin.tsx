@@ -3,7 +3,14 @@
 import * as React from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { ChevronRight, Eye, EyeOff, Pencil, Plus, Search } from "lucide-react";
+import { ChevronRight, Eye, EyeOff, LoaderCircle, Pencil, Plus, Search, Sparkles, Wand2 } from "lucide-react";
+import { ComposeLessonDialog } from "@/features/lesson-ai/components/compose-lesson-dialog";
+import {
+  CoverageBar,
+  LessonAiBadge,
+  useTopicLessonStatus,
+} from "@/features/lesson-ai/components/lesson-ai-ui";
+import { NormalizeDialog } from "@/features/lesson-ai/components/normalize-dialog";
 import { toast } from "sonner";
 import { AdminPageHeader, ConfirmDialog, FormRow, Switch, TextInput } from "@/components/admin/admin-ui";
 import { Button } from "@/components/ui/button";
@@ -49,7 +56,8 @@ export function KnowledgeAdmin() {
   return (
     <>
       <AdminPageHeader crumbs={[{ label: "Quản trị" }, { label: "Kiến thức" }]} title="Kiến thức" />
-      <div className="grid h-[calc(100dvh-160px)] min-h-[520px] grid-cols-[240px_minmax(0,1fr)_340px] overflow-hidden rounded-lg border border-slate-200 bg-white xl:grid-cols-[240px_minmax(0,1fr)_360px]">
+      <CoverageBar subjectId={subject?.id ?? null} subjectName={subject?.name} />
+      <div className="grid h-[calc(100dvh-210px)] min-h-[520px] grid-cols-[240px_minmax(0,1fr)_340px] overflow-hidden rounded-lg border border-slate-200 bg-white xl:grid-cols-[240px_minmax(0,1fr)_360px]">
         <SubjectColumn
           subjects={subjects.data}
           loading={subjects.isPending}
@@ -492,6 +500,9 @@ function LessonColumn({
   const lessons = useAdminLessons(topic?.id);
   const create = useCreateLesson();
   const router = useRouter();
+  const ai = useTopicLessonStatus(topic?.id);
+  const [composing, setComposing] = React.useState(false);
+  const [normalizing, setNormalizing] = React.useState(false);
   const [creating, setCreating] = React.useState(false);
   const [title, setTitle] = React.useState("");
   const [error, setError] = React.useState<string | null>(null);
@@ -518,6 +529,27 @@ function LessonColumn({
           <Plus /> Bài học
         </Button>
       </div>
+      {topic && subject && (
+        <div className="flex items-center gap-2 border-b border-slate-200 bg-white px-4 py-2">
+          <Button
+            size="sm"
+            className="h-8 flex-1 bg-[#7C3AED] hover:bg-[#6D28D9]"
+            onClick={() => setComposing(true)}
+          >
+            <Sparkles /> Soạn bằng AI
+          </Button>
+          <Button
+            size="sm"
+            variant="secondary"
+            className="h-8 border-violet-200 text-[#7C3AED] hover:bg-violet-50"
+            title="Chuẩn hóa tất cả bài chưa chuẩn khung của chuyên đề"
+            disabled={!lessons.data?.some((l) => !l.templateVersion)}
+            onClick={() => setNormalizing(true)}
+          >
+            <Wand2 /> Chuẩn hóa tất cả
+          </Button>
+        </div>
+      )}
       <div className="min-h-0 flex-1 overflow-y-auto p-2">
         {!topic ? (
           <p className="px-4 py-10 text-center text-[13px] text-slate-500">
@@ -528,11 +560,56 @@ function LessonColumn({
             <Skeleton className="h-14" />
             <Skeleton className="h-14" />
           </div>
-        ) : !lessons.data?.length ? (
+        ) : !lessons.data?.length && !ai.newDrafts.length && !ai.newJobs.length ? (
           <p className="px-4 py-10 text-center text-[13px] text-slate-500">Chuyên đề chưa có bài học.</p>
         ) : (
           <ol className="space-y-1.5">
-            {lessons.data.map((l) => (
+            {ai.newJobs.map((j) => (
+              <li key={`job-${j.id}`}>
+                <Link
+                  href={`/admin/kien-thuc/ban-nhap/moi?job=${j.id}`}
+                  className="flex items-center gap-2.5 rounded-md border border-dashed border-violet-300 bg-[#F5F3FF] px-3 py-2.5 text-[13px] text-[#6D28D9]"
+                >
+                  <LoaderCircle className="size-4 animate-spin" aria-hidden />
+                  <span className="flex-1">
+                    AI đang soạn bài mới… ({j.progressDone}/{j.progressTotal || 7} bước)
+                  </span>
+                </Link>
+              </li>
+            ))}
+            {ai.newDrafts.map((d) => (
+              <li key={`draft-${d.id}`}>
+                <Link
+                  href={`/admin/kien-thuc/ban-nhap/${d.id}`}
+                  className="flex items-start gap-2.5 rounded-md border border-violet-200 bg-[#F5F3FF] px-3 py-2.5 hover:border-violet-400"
+                >
+                  <Sparkles className="mt-0.5 size-4 shrink-0 text-[#7C3AED]" aria-hidden />
+                  <span className="min-w-0 flex-1">
+                    <span className="line-clamp-2 text-[13.5px] font-medium text-slate-900">{d.title}</span>
+                    <span className="mt-0.5 block text-xs text-[#6D28D9]">
+                      Bản nháp AI · đã giữ {d.keptCount}/{d.reviewCount} khối
+                      {d.redWarnings > 0 && (
+                        <span className="text-red-600"> · {d.redWarnings} cảnh báo đỏ</span>
+                      )}
+                    </span>
+                  </span>
+                </Link>
+              </li>
+            ))}
+            {ai.failedJobs
+              .filter((j) => j.lessonId == null)
+              .slice(0, 1)
+              .map((j) => (
+                <li key={`fail-${j.id}`}>
+                  <Link
+                    href={`/admin/kien-thuc/ban-nhap/moi?job=${j.id}`}
+                    className="block rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700"
+                  >
+                    Lần soạn bằng AI gần nhất bị lỗi — xem chi tiết
+                  </Link>
+                </li>
+              ))}
+            {(lessons.data ?? []).map((l) => (
               <li key={l.id}>
                 <Link
                   href={`/admin/kien-thuc/bai-hoc/${l.id}`}
@@ -554,11 +631,14 @@ function LessonColumn({
                       <span className="mt-0.5 line-clamp-1 text-xs text-slate-500">{l.summary}</span>
                     )}
                   </span>
-                  {!l.isActive && (
-                    <span className="shrink-0 rounded bg-slate-200 px-1.5 text-[10px] font-semibold text-slate-600 uppercase">
-                      Ẩn
-                    </span>
-                  )}
+                  <span className="flex shrink-0 flex-col items-end gap-1">
+                    {!l.isActive && (
+                      <span className="rounded bg-slate-200 px-1.5 text-[10px] font-semibold text-slate-600 uppercase">
+                        Ẩn
+                      </span>
+                    )}
+                    <LessonAiBadge state={ai.of(l.id, l.templateVersion)} compact />
+                  </span>
                 </Link>
               </li>
             ))}
@@ -566,6 +646,26 @@ function LessonColumn({
         )}
       </div>
 
+      {topic && subject && (
+        <>
+          <ComposeLessonDialog
+            open={composing}
+            onOpenChange={setComposing}
+            subjectId={subject.id}
+            topic={{
+              id: topic.id,
+              name: topic.name,
+              path: [subject.name, ...path.map((p) => p.name)].join(" › "),
+              grade: [...path].reverse().find((p) => p.grade != null)?.grade ?? null,
+            }}
+          />
+          <NormalizeDialog
+            open={normalizing}
+            onOpenChange={setNormalizing}
+            target={{ kind: "topic", id: topic.id, title: topic.name }}
+          />
+        </>
+      )}
       <Dialog open={creating} onOpenChange={setCreating}>
         <DialogContent className="max-w-[440px] rounded-xl p-5">
           <DialogTitle className="text-lg">Thêm bài học</DialogTitle>

@@ -564,11 +564,18 @@ export const practiceHandlers = [
       const scope = descendants(b.topicIds);
       if (scope.size === 0) return fail(400, 6003, "Chuyên đề luyện tập không tồn tại");
       pool = BANK.filter(
-        (q) => scope.has(q.topicId) && (!b.difficulties?.length || b.difficulties.includes(q.difficulty)),
+        (q) =>
+          scope.has(q.topicId) &&
+          (!!b.questionIds?.length || !b.difficulties?.length || b.difficulties.includes(q.difficulty)),
       );
+      if (b.questionIds?.length) {
+        // "Tu kiem tra nhanh" cua bai hoc: dung cac cau chi dinh theo thu tu
+        const byId = new Map(pool.map((q) => [q.id, q]));
+        pool = [...new Set(b.questionIds)].map((id) => byId.get(id)).filter((q): q is BankQ => !!q);
+      }
       // uu tien cau chua lam bao gio
       const done = new Set(d.practices.flatMap((p) => p.questions.map((q) => q.qid)));
-      pool.sort((x, y) => Number(done.has(x.id)) - Number(done.has(y.id)));
+      if (!b.questionIds?.length) pool.sort((x, y) => Number(done.has(x.id)) - Number(done.has(y.id)));
     } else {
       const active = d.wrong.filter(
         (w) => !w.mastered && (!b.subjectCode || bankById.get(w.qid)?.subjectCode === b.subjectCode),
@@ -719,3 +726,17 @@ export const practiceHandlers = [
     return ok(paginate(list, url, 20));
   }),
 ];
+
+/** Cau da duyet (ngan hang gia) cua cac chuyen de va chuyen de con — cho "Tu kiem tra nhanh" cua bai hoc. */
+export function mockApprovedQuestions(topicId: number) {
+  const scope = descendants([topicId]);
+  return BANK.filter((q) => scope.has(q.topicId)).map((q) => ({
+    questionId: q.id,
+    type: q.type,
+    difficulty: q.difficulty,
+    stem: q.stem,
+    options: q.options ?? [],
+    correctOption: q.correct ?? null,
+    answerValue: q.answer ?? null,
+  }));
+}

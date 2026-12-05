@@ -169,6 +169,25 @@ export function UsagePage() {
             </Stat>
           </div>
 
+          {u.lessonSpentUsd != null && (
+            <div className="mt-4 grid grid-cols-2 gap-3" aria-label="Chi phí theo loại việc">
+              <div className="flex items-center justify-between rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-[13px]">
+                <span className="text-slate-600">
+                  Sinh câu hỏi · {formatNumber(u.questionJobCount ?? 0)} yêu cầu
+                </span>
+                <b className="font-semibold text-slate-900 tabular-nums">
+                  {formatUsd(u.questionSpentUsd ?? 0)}
+                </b>
+              </div>
+              <div className="flex items-center justify-between rounded-lg border border-violet-200 bg-[#F5F3FF] px-4 py-2.5 text-[13px]">
+                <span className="text-[#6D28D9]">
+                  Soạn bài (khu Kiến thức) · {formatNumber(u.lessonJobCount ?? 0)} yêu cầu
+                </span>
+                <b className="font-semibold text-[#6D28D9] tabular-nums">{formatUsd(u.lessonSpentUsd)}</b>
+              </div>
+            </div>
+          )}
+
           <p className="mt-4 flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-[13px] text-slate-600">
             <Cpu className="size-4 text-[#2563EB]" aria-hidden />
             Token tháng này: <b className="font-medium text-slate-800">

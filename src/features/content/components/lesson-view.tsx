@@ -22,7 +22,11 @@ import { SUBJECT_CODES, SUBJECT_META, type SubjectCode } from "@/config/subjects
 import { topicPracticeHref } from "@/features/learning/api";
 import { isApiError } from "@/lib/api/types";
 import { contentKeys, fetchTopicTree, findPath, useLesson, useLessons } from "../api";
+import { isStructured, parseSectionBody } from "../lesson-sections";
+import type { LessonDetail, Material } from "../types";
+import { SectionBlock, SectionHeading, SECTION_META, type SectionBlockKey } from "./lesson-sections";
 import { MATERIAL_META, MaterialBody, materialTitle } from "./material-block";
+import { QuickCheckButton } from "./quick-check-button";
 
 /** Tim mon + duong di cua chuyen de trong cac cay kien thuc (cong khai, da cache) de lam breadcrumb. */
 function useTopicLocation(topicId: number | undefined) {
@@ -92,6 +96,8 @@ export function LessonView() {
   const materials = [...l.materials].sort((a, b) => a.displayOrder - b.displayOrder);
   const subjectHref = location ? `/kien-thuc/${location.subject.toLowerCase()}` : "/kien-thuc";
   const topicHref = location ? `${subjectHref}?chuyenDe=${l.topicId}` : "/kien-thuc";
+  const structured = isStructured(materials);
+  const toc = structured ? structuredToc(l, materials) : null;
 
   return (
     <div className="xl:grid xl:grid-cols-[minmax(0,760px)_260px] xl:gap-10">
@@ -150,7 +156,9 @@ export function LessonView() {
           </div>
         )}
 
-        {materials.length === 0 ? (
+        {structured ? (
+          <StructuredBody lesson={l} materials={materials} />
+        ) : materials.length === 0 ? (
           <p className="text-muted-foreground mt-8 rounded-xl border border-dashed p-6 text-center text-sm">
             Bài học chưa có học liệu.
           </p>
@@ -179,22 +187,26 @@ export function LessonView() {
           </div>
         )}
 
-        <Card className="mt-12 flex flex-col gap-5 bg-gradient-to-br from-emerald-50/70 to-white p-6 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-center gap-4">
-            <span className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-emerald-700 text-white">
-              <ClipboardCheck className="size-6" aria-hidden />
-            </span>
-            <div>
-              <p className="text-[13px] font-semibold tracking-wide text-emerald-700 uppercase">
-                Đánh giá nhanh mức độ tiếp thu
-              </p>
-              <h2 className="text-lg font-bold">Kiểm tra hiểu bài</h2>
+        {structured && l.quickCheckQuestionIds?.length ? (
+          <QuickCheckCard lesson={l} />
+        ) : (
+          <Card className="mt-12 flex flex-col gap-5 bg-gradient-to-br from-emerald-50/70 to-white p-6 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-center gap-4">
+              <span className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-emerald-700 text-white">
+                <ClipboardCheck className="size-6" aria-hidden />
+              </span>
+              <div>
+                <p className="text-[13px] font-semibold tracking-wide text-emerald-700 uppercase">
+                  Đánh giá nhanh mức độ tiếp thu
+                </p>
+                <h2 className="text-lg font-bold">Kiểm tra hiểu bài</h2>
+              </div>
             </div>
-          </div>
-          <Button asChild size="lg">
-            <Link href={topicPracticeHref(l.topicId)}>Làm 10 câu luyện tập chuyên đề này</Link>
-          </Button>
-        </Card>
+            <Button asChild size="lg">
+              <Link href={topicPracticeHref(l.topicId)}>Làm 10 câu luyện tập chuyên đề này</Link>
+            </Button>
+          </Card>
+        )}
 
         <nav aria-label="Bài khác" className="mt-6 grid gap-3 sm:grid-cols-2">
           {prev ? (
@@ -226,32 +238,140 @@ export function LessonView() {
         </nav>
       </article>
 
-      {materials.length > 1 && (
+      {toc ? (
         <aside className="hidden xl:block">
           <Card className="sticky top-6 p-4">
             <p className="mb-3 flex items-center gap-2 text-sm font-semibold">
               <ListOrdered className="size-4" aria-hidden /> Mục lục bài học
             </p>
-            <ol className="space-y-1 text-sm">
-              {materials.map((m, i) => (
-                <li key={m.id}>
-                  <a
-                    href={`#hoc-lieu-${m.id}`}
-                    className="hover:bg-primary-soft hover:text-primary flex items-center justify-between gap-2 rounded-md px-2.5 py-2"
-                  >
-                    <span className="line-clamp-1">
-                      {i + 1}. {materialTitle(m)}
-                    </span>
-                    <span className="text-muted-foreground shrink-0 text-[11px] uppercase">
-                      {m.type === "TEXT" ? "" : m.type}
-                    </span>
-                  </a>
-                </li>
-              ))}
+            <ol className="space-y-0.5 text-sm">
+              {toc.map((t, i) => {
+                const Icon = SECTION_META[t.key].icon;
+                return (
+                  <li key={t.id}>
+                    <a
+                      href={`#${t.id}`}
+                      className="hover:bg-primary-soft hover:text-primary flex items-center gap-2 rounded-md px-2.5 py-2"
+                    >
+                      <Icon className={`size-4 shrink-0 ${SECTION_META[t.key].accent}`} aria-hidden />
+                      <span className="line-clamp-1">
+                        {i + 1}. {t.title}
+                      </span>
+                    </a>
+                  </li>
+                );
+              })}
             </ol>
           </Card>
         </aside>
+      ) : (
+        materials.length > 1 && (
+          <aside className="hidden xl:block">
+            <Card className="sticky top-6 p-4">
+              <p className="mb-3 flex items-center gap-2 text-sm font-semibold">
+                <ListOrdered className="size-4" aria-hidden /> Mục lục bài học
+              </p>
+              <ol className="space-y-1 text-sm">
+                {materials.map((m, i) => (
+                  <li key={m.id}>
+                    <a
+                      href={`#hoc-lieu-${m.id}`}
+                      className="hover:bg-primary-soft hover:text-primary flex items-center justify-between gap-2 rounded-md px-2.5 py-2"
+                    >
+                      <span className="line-clamp-1">
+                        {i + 1}. {materialTitle(m)}
+                      </span>
+                      <span className="text-muted-foreground shrink-0 text-[11px] uppercase">
+                        {m.type === "TEXT" ? "" : m.type}
+                      </span>
+                    </a>
+                  </li>
+                ))}
+              </ol>
+            </Card>
+          </aside>
+        )
       )}
     </div>
+  );
+}
+
+// ---------------- Bai theo khung chuan ----------------
+
+const sectionId = (m: Material) => `khoi-${m.sectionKey?.toLowerCase()}-${m.id}`;
+
+function structuredToc(l: LessonDetail, materials: Material[]) {
+  const out: { id: string; key: SectionBlockKey; title: string }[] = [];
+  materials
+    .filter((m) => m.sectionKey && m.sectionKey !== "REFERENCES")
+    .forEach((m) =>
+      out.push({ id: sectionId(m), key: m.sectionKey as SectionBlockKey, title: materialTitle(m) }),
+    );
+  if (l.quickCheckQuestionIds?.length)
+    out.push({ id: "tu-kiem-tra", key: "QUICK_CHECK", title: "Tự kiểm tra nhanh" });
+  if (materials.some((m) => m.sectionKey === "REFERENCES" || !m.sectionKey))
+    out.push({ id: "tai-lieu-tham-khao", key: "REFERENCES", title: "Tài liệu tham khảo" });
+  return out;
+}
+
+/** Bai co section_key: ve tung khoi theo kieu co dinh, hoc lieu khac (video, PDF, link) o cuoi bai. */
+function StructuredBody({ lesson, materials }: { lesson: LessonDetail; materials: Material[] }) {
+  const blocks = materials.filter((m) => m.sectionKey && m.sectionKey !== "REFERENCES");
+  const refs = materials.filter((m) => m.sectionKey === "REFERENCES" || !m.sectionKey);
+  return (
+    <div className="mt-10 space-y-12" data-template={lesson.templateVersion ?? undefined}>
+      {blocks.map((m) => (
+        <section key={m.id} id={sectionId(m)} className="scroll-mt-24" aria-labelledby={`h-${m.id}`}>
+          <SectionHeading
+            blockKey={m.sectionKey as SectionBlockKey}
+            title={materialTitle(m)}
+            id={`h-${m.id}`}
+          />
+          <SectionBlock
+            blockKey={m.sectionKey as SectionBlockKey}
+            items={parseSectionBody(m.sectionKey, m.body)}
+          />
+        </section>
+      ))}
+      {refs.length > 0 && (
+        <section id="tai-lieu-tham-khao" className="scroll-mt-24" aria-labelledby="h-refs">
+          <SectionHeading blockKey="REFERENCES" title="Tài liệu tham khảo" id="h-refs" />
+          <div className="space-y-6">
+            {refs.map((m) => (
+              <div key={m.id}>
+                <h3 className="mb-2 font-semibold">{materialTitle(m)}</h3>
+                <MaterialBody m={m} />
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+    </div>
+  );
+}
+
+function QuickCheckCard({ lesson }: { lesson: LessonDetail }) {
+  const n = lesson.quickCheckQuestionIds?.length ?? 0;
+  return (
+    <Card
+      id="tu-kiem-tra"
+      className="mt-12 flex scroll-mt-24 flex-col gap-5 bg-gradient-to-br from-emerald-50/70 to-white p-6 sm:flex-row sm:items-center sm:justify-between"
+    >
+      <div className="flex items-center gap-4">
+        <span className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-emerald-700 text-white">
+          <ClipboardCheck className="size-6" aria-hidden />
+        </span>
+        <div>
+          <p className="text-[13px] font-semibold tracking-wide text-emerald-700 uppercase">
+            Tự kiểm tra nhanh
+          </p>
+          <h2 className="text-lg font-bold">{n} câu ngay sau bài học</h2>
+          <p className="text-muted-foreground text-sm">
+            Chấm ngay từng câu, kết quả được tính vào năng lực của em.
+          </p>
+        </div>
+      </div>
+      <QuickCheckButton lesson={lesson} />
+    </Card>
   );
 }

@@ -631,16 +631,29 @@ function plan(req: CreateJobRequest): { pages: number; estimate: number } | Resp
   return { pages, estimate: estimate(pages, req.count) };
 }
 
-function budgetNumbers() {
+/** Chi phi job soan bai (handlers/lesson-ai.ts dang ky) — dung chung ngan sach thang. */
+export const lessonUsage = {
+  get: (): { spent: number; pending: number; jobs: number } => ({ spent: 0, pending: 0, jobs: 0 }),
+};
+
+/** Kho tai lieu nguon dung chung voi soan bai. */
+export const mockAiDocuments = (): SourceDocument[] => getDb().documents;
+export const mockAiDisabled = () => read<number>("mock:ai-disabled") === 1;
+
+export function budgetNumbers() {
   const month = monthOf(now());
   const jobs = getDb().jobs;
+  const extra = lessonUsage.get();
   const spent = jobs
     .filter((j) => monthOf(j.summary.createdAt) === month)
     .reduce((n, j) => n + usd(j.summary.costUsd), 0);
   const pending = jobs
     .filter((j) => ["QUEUED", "RUNNING", "VALIDATING"].includes(j.summary.status))
     .reduce((n, j) => n + usd(j.summary.estimatedCostUsd), 0);
-  return { spent: Math.round(spent * 10_000) / 10_000, pending: Math.round(pending * 10_000) / 10_000 };
+  return {
+    spent: Math.round((spent + extra.spent) * 10_000) / 10_000,
+    pending: Math.round((pending + extra.pending) * 10_000) / 10_000,
+  };
 }
 
 const aiDisabled = () => read<number>("mock:ai-disabled") === 1;
@@ -901,10 +914,16 @@ export const aigenHandlers = [
       byUser.set(u.userId, u);
     }
     const { pending } = budgetNumbers();
+    const questionSpent = Math.round(jobs.reduce((n, j) => n + usd(j.summary.costUsd), 0) * 10_000) / 10_000;
+    const lesson = month === monthOf(now()) ? lessonUsage.get() : { spent: 0, pending: 0, jobs: 0 };
     return ok({
       month,
       budgetUsd: BUDGET,
-      spentUsd: Math.round(jobs.reduce((n, j) => n + usd(j.summary.costUsd), 0) * 10_000) / 10_000,
+      spentUsd: Math.round((questionSpent + lesson.spent) * 10_000) / 10_000,
+      questionSpentUsd: questionSpent,
+      lessonSpentUsd: lesson.spent,
+      questionJobCount: jobs.length,
+      lessonJobCount: lesson.jobs,
       pendingEstimateUsd: month === monthOf(now()) ? pending : 0,
       jobCount: jobs.length,
       acceptedCount: jobs.reduce((n, j) => n + j.summary.acceptedCount, 0),
