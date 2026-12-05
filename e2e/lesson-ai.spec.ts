@@ -15,6 +15,12 @@ async function login(page: Page, email: string) {
 
 test("soạn bằng AI → duyệt từng khối → xuất bản → học sinh xem theo khung", async ({ page }) => {
   test.setTimeout(180_000);
+  // loi long the HTML (vd <div> trong <p>) lam hong hydration -> khong duoc xuat hien
+  const nesting: string[] = [];
+  page.on("console", (m) => {
+    if (m.type() === "error" && /cannot be a descendant of|cannot contain a nested/.test(m.text()))
+      nesting.push(m.text());
+  });
   await page.goto("/dang-nhap");
   await page.evaluate(() => {
     ["mock:aigen-db", "mock:admin-db", "mock:lesson-ai-db", "mock:practice-db"].forEach((k) =>
@@ -139,4 +145,5 @@ test("soạn bằng AI → duyệt từng khối → xuất bản → học sinh
   await page.waitForURL(/luyen-tap\/\d+/);
   await expect(page.getByText(/Câu 1/).first()).toBeVisible({ timeout: 30_000 });
   await shot(page, "07-tu-kiem-tra");
+  expect(nesting).toEqual([]);
 });

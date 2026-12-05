@@ -214,13 +214,14 @@ export function SectionBlock({
         <div className="space-y-3">
           {items.map((it, i) => (
             <div key={i} className="rounded-xl border border-red-100 bg-red-50/60 p-4">
-              <p className="flex gap-2 text-[14.5px] text-red-800">
-                <XCircle className="mt-0.5 size-4 shrink-0" aria-hidden />
-                <span>
-                  <span className="font-semibold">Sai: </span>
+              {/* div, khong dung <p>: Markdown render ra <div> (p > div lam loi hydration) */}
+              <div className="flex gap-2 text-[14.5px] text-red-800">
+                <XCircle className="mt-1 size-4 shrink-0" aria-hidden />
+                <div className="flex min-w-0 flex-wrap items-baseline gap-x-1">
+                  <span className="font-semibold">Sai:</span>
                   <Markdown inline>{it.heading}</Markdown>
-                </span>
-              </p>
+                </div>
+              </div>
               <div className="mt-2 flex gap-2 text-[14.5px]">
                 <CheckCircle2 className="mt-1 size-4 shrink-0 text-emerald-600" aria-hidden />
                 <div className="min-w-0">
@@ -292,9 +293,9 @@ function ExampleCard({
       <div className="flex flex-wrap items-center gap-2 border-b border-slate-100 px-4 py-2.5">
         <span className="text-[13px] font-bold text-sky-700">Ví dụ {index + 1}</span>
         {item.heading && (
-          <span className="flex gap-1 text-[13.5px] font-medium text-slate-700">
+          <div className="flex gap-1 text-[13.5px] font-medium text-slate-700">
             · <Markdown inline>{item.heading}</Markdown>
-          </span>
+          </div>
         )}
         <span className="flex-1" />
         <LevelBadge level={item.level} />
