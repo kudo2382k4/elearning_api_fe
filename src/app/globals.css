@@ -1,0 +1,203 @@
+@import "tailwindcss";
+@import "katex/dist/katex.min.css";
+
+/*
+ * Design token theo prompt UI (prompt-ui-khu-hoc-sinh-HSA.md / prompt-ui-phong-thi-HSA.md).
+ * Ten bien kieu shadcn (--primary, --border...) de component shadcn dung duoc ngay.
+ */
+:root {
+  --radius: 0.75rem;
+
+  --background: #f7f8fd;
+  --foreground: #0f172a;
+  --card: #ffffff;
+  --card-foreground: #0f172a;
+  --popover: #ffffff;
+  --popover-foreground: #0f172a;
+  --primary: #0647c4;
+  --primary-hover: #04389c;
+  --primary-foreground: #ffffff;
+  --primary-soft: #e8eeff;
+  --secondary: #f1f5f9;
+  --secondary-foreground: #0f172a;
+  --muted: #f1f5f9;
+  --muted-foreground: #64748b;
+  --accent: #eef2ff;
+  --accent-foreground: #0647c4;
+  --destructive: #c1121f;
+  --destructive-foreground: #ffffff;
+  --border: #d9deea;
+  --input: #c9cfdd;
+  --ring: #0647c4;
+
+  --success: #0f9f6e;
+  --success-soft: #6ee7b7;
+  --warning: #f59e0b;
+  --info: #0ea5e9;
+
+  /* Muc nang luc (luon kem chu, khong chi dung mau) */
+  --mastery-solid: #16a34a;
+  --mastery-solid-bg: #dcfce7;
+  --mastery-needs-work: #d97706;
+  --mastery-needs-work-bg: #fef3c7;
+  --mastery-weak: #dc2626;
+  --mastery-weak-bg: #fee2e2;
+  --mastery-none: #64748b;
+  --mastery-none-bg: #f1f5f9;
+
+  /* Mau 3 phan thi */
+  --part-1: #2563eb;
+  --part-2: #9333ea;
+  --part-3: #0d9488;
+
+  /* Che do phong thi (giao dien kieu phan mem thi truyen thong) */
+  --exam-header: #eeeeee;
+  --exam-title: #6b6b6b;
+  --exam-part-pill: #8cc4e8;
+  --exam-timer: #d9302c;
+  --exam-label: #2e5e1e;
+  --exam-selected: #fff36b;
+  --exam-radio: #3b73e0;
+  --exam-passage: #e3e3f8;
+  --exam-go: #6bb05a;
+  --exam-confirm: #5b7db8;
+}
+
+@theme inline {
+  --font-sans: "Inter Variable", system-ui, sans-serif;
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary-soft: var(--primary-soft);
+  --color-success-soft: var(--success-soft);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-info: var(--info);
+
+  --color-mastery-solid: var(--mastery-solid);
+  --color-mastery-solid-bg: var(--mastery-solid-bg);
+  --color-mastery-needs-work: var(--mastery-needs-work);
+  --color-mastery-needs-work-bg: var(--mastery-needs-work-bg);
+  --color-mastery-weak: var(--mastery-weak);
+  --color-mastery-weak-bg: var(--mastery-weak-bg);
+  --color-mastery-none: var(--mastery-none);
+  --color-mastery-none-bg: var(--mastery-none-bg);
+
+  --color-part-1: var(--part-1);
+  --color-part-2: var(--part-2);
+  --color-part-3: var(--part-3);
+
+  --color-exam-header: var(--exam-header);
+  --color-exam-title: var(--exam-title);
+  --color-exam-part-pill: var(--exam-part-pill);
+  --color-exam-timer: var(--exam-timer);
+  --color-exam-label: var(--exam-label);
+  --color-exam-selected: var(--exam-selected);
+  --color-exam-radio: var(--exam-radio);
+  --color-exam-passage: var(--exam-passage);
+  --color-exam-go: var(--exam-go);
+  --color-exam-confirm: var(--exam-confirm);
+
+  --radius-sm: calc(var(--radius) - 6px);
+  --radius-md: calc(var(--radius) - 4px);
+  --radius-lg: var(--radius);
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+  body {
+    @apply bg-background text-foreground antialiased;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* Noi dung Markdown (bai hoc, de bai, loi giai) */
+@layer components {
+  .markdown {
+    @apply text-foreground/90 text-[15px] leading-[1.7];
+  }
+  .markdown > * + * {
+    @apply mt-3;
+  }
+  .markdown h1,
+  .markdown h2,
+  .markdown h3 {
+    @apply text-foreground mt-6 font-semibold;
+  }
+  .markdown h1 {
+    @apply text-xl;
+  }
+  .markdown h2 {
+    @apply text-lg;
+  }
+  .markdown h3 {
+    @apply text-base;
+  }
+  .markdown ul {
+    @apply list-disc pl-6;
+  }
+  .markdown ol {
+    @apply list-decimal pl-6;
+  }
+  .markdown li + li {
+    @apply mt-1;
+  }
+  .markdown a {
+    @apply text-primary underline underline-offset-2;
+  }
+  .markdown strong {
+    @apply text-foreground font-semibold;
+  }
+  .markdown code {
+    @apply bg-primary-soft text-primary rounded px-1.5 py-0.5 font-mono text-[0.9em];
+  }
+  .markdown pre {
+    @apply bg-background overflow-x-auto rounded-lg border p-4;
+  }
+  .markdown pre code {
+    @apply bg-transparent p-0 text-inherit;
+  }
+  .markdown blockquote {
+    @apply border-primary/40 bg-primary-soft/50 text-foreground/80 rounded-r-lg border-l-4 px-4 py-2;
+  }
+  .markdown table {
+    @apply block w-full border-collapse overflow-x-auto text-sm;
+  }
+  .markdown th,
+  .markdown td {
+    @apply border px-3 py-2 text-left;
+  }
+  .markdown th {
+    @apply bg-background font-semibold;
+  }
+  .markdown img {
+    @apply max-w-full rounded-lg;
+  }
+  .markdown .katex-display {
+    @apply overflow-x-auto overflow-y-hidden py-1;
+  }
+  .markdown-inline,
+  .markdown-inline > * + * {
+    @apply mt-0;
+  }
+}

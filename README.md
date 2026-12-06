@@ -1,75 +1,79 @@
 # hsa-fe
 
-Frontend cho nền tảng ôn thi HSA (ĐGNL ĐHQG Hà Nội). Backend: `../elearning-api`.
+Frontend cho nền tảng ôn thi HSA (ĐGNL ĐHQG Hà Nội). Backend: `../elearning-api` (nhánh `feature/auth`).
 
-Công nghệ dự kiến: Next.js (App Router) + React + TypeScript, Tailwind CSS + shadcn/ui,
-TanStack Query, Zustand, React Hook Form + Zod, KaTeX, Recharts, MSW, Vitest, Playwright.
+Công nghệ: Next.js 16 (App Router, Turbopack) + React 19 + TypeScript, Tailwind CSS v4 + shadcn/ui (Radix),
+TanStack Query, Zustand, React Hook Form + Zod, MSW (dữ liệu giả), Vitest + Testing Library, Playwright.
 
-> Hiện mới có cấu trúc thư mục, chưa có code. Các file `.gitkeep` chỉ để git giữ thư mục trống,
-> xoá đi khi thư mục đã có file thật.
+## Chạy
+
+```bash
+pnpm install
+pnpm dev          # http://localhost:3000, gọi backend tại BACKEND_URL (mặc định http://localhost:8080)
+pnpm dev:mock     # chạy không cần backend, dùng dữ liệu giả trong src/mocks/handlers.ts
+pnpm test         # unit test
+pnpm lint && pnpm typecheck
+pnpm build && pnpm start
+pnpm gen:api      # sinh kiểu TypeScript từ OpenAPI của backend (backend phải đang chạy)
+```
+
+Biến môi trường: xem `.env.example` (tạo `.env.local` nếu cần đổi).
+
+Chạy local chưa cấu hình Gmail ở backend: đặt `hsa.auth.log-codes: true` trong `application-local.yaml`
+để mã OTP và liên kết đặt lại mật khẩu in ra log backend.
+
+## Kết nối backend
+
+- Trình duyệt chỉ gọi cùng nguồn: `next.config.ts` chuyển tiếp `/api/v1/*` sang Spring Boot → không cần CORS.
+- **BFF cho phiên đăng nhập** (`src/app/api/auth/*`): `login`, `verify-email`, `refresh`, `logout` gọi backend
+  phía server, cất **refresh token vào cookie httpOnly** `hsa_rt` (SameSite=Strict), trình duyệt chỉ nhận
+  access token (giữ trong bộ nhớ, không localStorage).
+- Gặp 401 → tự làm mới token một lần rồi gọi lại; thất bại thì về trang đăng nhập.
+- `src/proxy.ts` chuyển hướng sớm về `/dang-nhap` khi chưa có cookie; quyền thật do backend kiểm tra.
+
+## Luồng tài khoản
+
+| Màn                        | Đường dẫn                   | API                                                               |
+| -------------------------- | --------------------------- | ----------------------------------------------------------------- |
+| Đăng nhập (email hoặc SĐT) | `/dang-nhap`                | `POST /api/auth/login`                                            |
+| Đăng ký                    | `/dang-ky`                  | `POST /api/v1/users` (gửi OTP)                                    |
+| Xác thực email (OTP 6 số)  | `/xac-thuc-email`           | `POST /api/auth/verify-email`, `/api/v1/auth/resend-verification` |
+| Quên mật khẩu              | `/quen-mat-khau`            | `POST /api/v1/auth/forgot-password`                               |
+| Đặt lại mật khẩu           | `/dat-lai-mat-khau?token=…` | `/api/v1/auth/reset-password/check`, `/reset-password`            |
+| Hoàn thiện hồ sơ (2 bước)  | `/hoan-thien-ho-so`         | `GET/PATCH /api/v1/profile/study`, `/profile/onboarding/complete  | skip` |
+| Đổi mật khẩu (hộp thoại)   | `/ho-so`                    | `POST /api/v1/auth/change-password`                               |
+
+Sau đăng nhập: admin → `/admin`; học sinh chưa hoàn thiện hồ sơ → `/hoan-thien-ho-so`; còn lại → trang
+định vào trước đó (`?next=`, chỉ nhận đường dẫn nội bộ) hoặc `/bang-dieu-khien`.
+
+Nút “Tiếp tục với Google/Facebook” đang chỉ báo “sắp ra mắt” — cần tạo OAuth client trước khi làm thật.
 
 ## Cấu trúc
 
 ```
-hsa-fe/
-├── public/                 Ảnh, icon tĩnh
-├── docs/ui-prompts/        Các file prompt UI/UX (phòng thi, khu học sinh, luyện tập, quản trị)
-├── e2e/                    Test end-to-end (Playwright)
-└── src/
-    ├── app/                Routing (App Router) — chỉ chứa page/layout mỏng, gọi sang features/
-    │   ├── (auth)/         Đăng nhập, đăng ký, quên mật khẩu — layout tối giản
-    │   ├── (student)/      KHU HỌC SINH — layout sidebar + bottom nav
-    │   │   ├── bang-dieu-khien/        Tổng quan, gợi ý ôn tập
-    │   │   ├── kien-thuc/              Môn → chủ đề → bài học
-    │   │   ├── luyen-tap/              Tạo phiên, làm bài, kết quả, lịch sử
-    │   │   ├── so-tay-cau-sai/         Sổ tay câu sai
-    │   │   ├── nang-luc/               Hồ sơ năng lực theo chủ đề
-    │   │   ├── thi-thu/                Chọn đề, lịch sử, kết quả bài thi
-    │   │   └── ho-so/                  Hồ sơ cá nhân
-    │   ├── (exam)/phong-thi/[attemptId]/  PHÒNG THI — layout toàn màn hình, giống thi thật
-    │   ├── admin/          KHU QUẢN TRỊ — layout riêng, chỉ ROLE_ADMIN
-    │   │   ├── cau-hoi/                Ngân hàng câu hỏi (danh sách, tạo, sửa, phiên bản)
-    │   │   ├── duyet-cau-hoi/          Hàng chờ duyệt
-    │   │   ├── ngu-lieu/               Ngữ liệu (passage)
-    │   │   ├── kien-thuc/              Môn / chủ đề / bài học
-    │   │   └── ma-tran-de/             Ma trận đề (blueprint)
-    │   └── api/auth/       BFF: login / refresh / logout (refresh token trong cookie httpOnly)
-    │
-    ├── features/           Nghiệp vụ, chia theo module backend — DÙNG CHUNG cho cả 2 khu
-    │   ├── auth/  account/  content/  questionbank/  exam/  practice/  wrong-book/  ability/
-    │   │   ├── api/        Hàm gọi API + query/mutation hooks (TanStack Query)
-    │   │   ├── components/ UI của module; components/admin/ = UI chỉ dùng ở khu quản trị
-    │   │   ├── hooks/      Hook riêng của module
-    │   │   ├── schemas/    Zod schema cho form
-    │   │   ├── stores/     State client (vd: trạng thái phòng thi, phiên luyện tập)
-    │   │   └── types/      Kiểu dữ liệu (DTO)
-    │
-    ├── components/         UI dùng chung, không gắn nghiệp vụ
-    │   ├── ui/             shadcn/ui (button, input, dialog…)
-    │   ├── common/         Empty state, page header, stat card…
-    │   ├── question/       Hiển thị câu hỏi: markdown + công thức + ảnh, đáp án, điền số
-    │   ├── charts/         Biểu đồ
-    │   └── layout/         student/ · admin/ · exam/ — khung trang cho từng khu
-    │
-    ├── lib/                Hạ tầng
-    │   ├── api/            HTTP client, xử lý lỗi, kiểu sinh từ OpenAPI
-    │   ├── auth/           Lưu access token, refresh phiên
-    │   ├── server/         Code chỉ chạy phía server (BFF, cookie)
-    │   └── utils/          Format số/ngày, chuẩn hoá đáp án điền số…
-    ├── hooks/              Hook dùng chung
-    ├── stores/             Store toàn cục
-    ├── config/             Menu điều hướng, hằng số (môn học, phần thi)
-    ├── types/              Kiểu dùng chung
-    ├── styles/             CSS bổ sung (theme phòng thi…)
-    ├── mocks/              MSW: handlers/ + fixtures/ để chạy FE không cần backend
-    └── test/               Cấu hình test
+src/
+├── app/                    Routing — page/layout mỏng, gọi sang features/
+│   ├── (auth)/             Đăng nhập, đăng ký, xác thực email, quên / đặt lại mật khẩu
+│   ├── (onboarding)/       Hoàn thiện hồ sơ (cần đăng nhập, toàn màn hình)
+│   ├── (student)/          KHU HỌC SINH — sidebar + bottom nav, chặn chưa onboarding
+│   ├── (exam)/phong-thi/   PHÒNG THI — layout toàn màn hình (chưa làm)
+│   ├── admin/              KHU QUẢN TRỊ — chỉ ADMIN
+│   └── api/auth/           BFF phiên đăng nhập
+├── features/<module>/      Nghiệp vụ theo module backend, dùng chung cho cả 2 khu
+│   ├── api/  components/ (components/admin/ = chỉ khu quản trị)  hooks/  schemas/  stores/  types/
+│   ├── auth/               form đăng nhập/đăng ký/OTP/mật khẩu, chính sách mật khẩu
+│   └── account/            hồ sơ, onboarding
+├── components/             UI dùng chung: ui/ (shadcn), common/, question/, charts/, layout/{student,admin,exam}
+├── config/                 menu, 34 tỉnh/thành (từ 12/6/2025), môn khoa học, mốc điểm
+├── lib/                    api/ (axios + lỗi), auth/ (token, refresh), server/ (chỉ chạy server), utils/
+└── mocks/                  MSW handlers
 ```
+
+Các file `.gitkeep` chỉ để giữ thư mục trống, xoá khi thư mục đã có file thật.
 
 ## Quy ước
 
-- **Một app, hai khu.** Học sinh ở `(student)`, quản trị ở `admin`, phòng thi ở `(exam)`; mỗi khu có layout
-  và kiểm tra quyền riêng. Next.js tự tách code theo route nên học sinh không tải code admin.
-  Quyền thật sự do backend kiểm soát.
-- `app/` chỉ ghép trang; logic nằm trong `features/`.
-- Module này không import thẳng vào bên trong module khác — dùng qua `components/`, `lib/` hoặc type chung.
-- Tên route tiếng Việt không dấu (`luyen-tap`, `thi-thu`), tên code tiếng Anh.
+- Một app, hai khu: học sinh `(student)`, quản trị `admin`, phòng thi `(exam)`; Next tự tách code theo route.
+- Trang sau `AuthGate` khai báo `export const instant = false` (nội dung chỉ có sau khi khôi phục phiên trên trình duyệt).
+- Chính sách mật khẩu khớp backend: 8–72 ký tự, chữ hoa, chữ thường, chữ số hoặc ký tự đặc biệt.
+- Tên route tiếng Việt không dấu, tên code tiếng Anh.
