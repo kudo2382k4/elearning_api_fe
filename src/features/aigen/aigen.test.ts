@@ -197,3 +197,21 @@ describe("humanizeWarning", () => {
     );
   });
 });
+
+describe("tương thích máy chủ cũ (trước V10)", () => {
+  it("điền trạng thái duyệt mặc định khi máy chủ chưa trả", async () => {
+    const { normalizeDetail } = await import("./api");
+    const old = {
+      job: { id: 1 },
+      items: [
+        { id: 1, questionId: 9 },
+        { id: 2, questionId: null },
+      ],
+    } as unknown as Parameters<typeof normalizeDetail>[0];
+    const d = normalizeDetail(old);
+    expect(d.items.map((i) => i.reviewState)).toEqual(["KEPT", "PENDING"]);
+    expect(d.items[0].originalQuestion).toBeNull();
+    expect(d.itemJobs).toEqual([]);
+    expect(d.job.savedCount).toBe(1);
+  });
+});

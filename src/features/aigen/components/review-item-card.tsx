@@ -96,9 +96,9 @@ export function ReviewItemCard({
             <CircleCheck className="size-3.5" aria-hidden /> Đã vào ngân hàng
           </Chip>
         ) : (
-          <Chip className={cn("px-2 py-1", REVIEW_META[item.reviewState].className)}>
+          <Chip className={cn("px-2 py-1", (REVIEW_META[item.reviewState] ?? REVIEW_META.PENDING).className)}>
             {approved && <Check className="size-3.5" aria-hidden />}
-            {REVIEW_META[item.reviewState].label}
+            {(REVIEW_META[item.reviewState] ?? REVIEW_META.PENDING).label}
           </Chip>
         )}
         <CheckPipeline item={item} />

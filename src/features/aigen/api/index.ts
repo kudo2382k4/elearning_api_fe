@@ -37,6 +37,23 @@ export const aiKeys = {
   usage: (month: string) => ["ai", "usage", month] as const,
 };
 
+/**
+ * Chuan hoa chi tiet job: may chu ban cu (truoc V10) chua co reviewState / originalQuestion / itemJobs / savedCount
+ * -> dien mac dinh de giao dien khong vo (cau da co questionId coi nhu da giu).
+ */
+export function normalizeDetail(d: JobDetail): JobDetail {
+  return {
+    ...d,
+    job: { ...d.job, savedCount: d.job.savedCount ?? d.items.filter((i) => i.questionId != null).length },
+    itemJobs: d.itemJobs ?? [],
+    items: d.items.map((i) => ({
+      ...i,
+      reviewState: i.reviewState ?? (i.questionId != null ? "KEPT" : "PENDING"),
+      originalQuestion: i.originalQuestion ?? null,
+    })),
+  };
+}
+
 const errorMessage = (e: unknown, fallback = "Thao tác không thành công, vui lòng thử lại.") =>
   isApiError(e) ? e.message : fallback;
 
@@ -167,7 +184,7 @@ export function useJob(id: number | null | undefined) {
   const visible = useDocumentVisible();
   return useQuery({
     queryKey: aiKeys.job(id ?? 0),
-    queryFn: () => apiGet<JobDetail>(`${BASE}/jobs/${id}`),
+    queryFn: () => apiGet<JobDetail>(`${BASE}/jobs/${id}`).then(normalizeDetail),
     enabled: !!id,
     // poll khi job dang chay hoac co cau dang duoc sinh lai
     refetchInterval: (q) =>
@@ -196,7 +213,7 @@ export function useCreateJob() {
   return useMutation({
     mutationFn: (req: CreateJobRequest) => apiPost<JobDetail>(`${BASE}/jobs`, req),
     onSuccess: (detail) => {
-      qc.setQueryData(aiKeys.job(detail.job.id), detail);
+      qc.setQueryData(aiKeys.job(detail.job.id), normalizeDetail(detail));
       void qc.invalidateQueries({ queryKey: aiKeys.jobs });
       void qc.invalidateQueries({ queryKey: ["ai", "usage"] });
     },
@@ -208,7 +225,7 @@ function useJobAction(path: "cancel" | "retry", success: string) {
   return useMutation({
     mutationFn: (id: number) => apiPost<JobDetail>(`${BASE}/jobs/${id}/${path}`),
     onSuccess: (detail) => {
-      qc.setQueryData(aiKeys.job(detail.job.id), detail);
+      qc.setQueryData(aiKeys.job(detail.job.id), normalizeDetail(detail));
       void qc.invalidateQueries({ queryKey: aiKeys.jobs });
       toast.success(success);
     },
@@ -231,7 +248,7 @@ function useItemMutation<V>(jobId: number, fn: (v: V) => Promise<JobDetail>) {
   return useMutation({
     mutationFn: fn,
     onSuccess: (detail) => {
-      qc.setQueryData(aiKeys.job(jobId), detail);
+      qc.setQueryData(aiKeys.job(jobId), normalizeDetail(detail));
       void qc.invalidateQueries({ queryKey: aiKeys.jobs, refetchType: "none" });
     },
   });
@@ -266,7 +283,7 @@ export const useRegenerateItem = (jobId: number) => {
     mutationFn: ({ itemId, note }: { itemId: number; note?: string }) =>
       apiPost<JobDetail>(`${BASE}/jobs/${jobId}/items/${itemId}/regenerate`, { note: note?.trim() || null }),
     onSuccess: (detail) => {
-      qc.setQueryData(aiKeys.job(jobId), detail);
+      qc.setQueryData(aiKeys.job(jobId), normalizeDetail(detail));
       void qc.invalidateQueries({ queryKey: ["ai", "usage"] });
     },
   });
@@ -278,7 +295,7 @@ export function useSaveItems(jobId: number) {
   return useMutation({
     mutationFn: () => apiPost<SaveItemsResponse>(`${BASE}/jobs/${jobId}/save`),
     onSuccess: (r) => {
-      qc.setQueryData(aiKeys.job(jobId), r.job);
+      qc.setQueryData(aiKeys.job(jobId), normalizeDetail(r.job));
       void qc.invalidateQueries({ queryKey: aiKeys.jobs });
       void qc.invalidateQueries({ queryKey: qbKeys.all });
     },
