@@ -3,57 +3,35 @@
 import * as React from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import {
-  ArrowRight,
-  BadgeCheck,
-  ChevronDown,
-  CircleAlert,
-  CircleCheck,
-  ExternalLink,
-  RotateCcw,
-  SearchX,
-  Sparkles,
-  TriangleAlert,
-  XCircle,
-} from "lucide-react";
+import { BadgeCheck, CircleAlert, ExternalLink, RotateCcw, SearchX, Sparkles, XCircle } from "lucide-react";
 import { toast } from "sonner";
-import { AdminPageHeader, Chip, ConfirmDialog, relativeTime } from "@/components/admin/admin-ui";
-import { Markdown } from "@/components/common/markdown";
+import { AdminPageHeader, relativeTime } from "@/components/admin/admin-ui";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { DIFFICULTY_META, OPTION_LABELS, TYPE_META } from "@/features/questionbank/config";
+import { DIFFICULTY_META, TYPE_META } from "@/features/questionbank/config";
 import { useTopicIndex } from "@/features/questionbank/hooks/use-topic-index";
-import type { Difficulty, QuestionType } from "@/features/questionbank/types";
 import { isApiError } from "@/lib/api/types";
 import { cn } from "@/lib/utils/cn";
 import { formatDateTime } from "@/lib/utils/format";
-import { useCancelJob, useCancelling, useJob, useKeepItem, useRetryJob } from "../api";
+import { useCancelJob, useCancelling, useJob, useRetryJob, useSaveItems } from "../api";
 import {
   ITEM_STATUS_META,
   MODE_META,
   REJECT_STATUSES,
-  canKeep,
+  isApproved,
+  readyToSave,
   formatSpan,
   formatTokens,
   formatUsd,
-  humanizeWarning,
   isActive,
-  isKept,
 } from "../config";
 import { AiErrorCode, type GenerationItem, type ItemStatus, type JobDetail } from "../types";
-import {
-  AiTag,
-  CheckPipeline,
-  ItemStatusBadge,
-  JobProgress,
-  JobStatusBadge,
-  ModeChip,
-  SourceQuote,
-  useUserLabel,
-} from "./ai-ui";
+import { JobProgress, JobStatusBadge, ModeChip, useUserLabel } from "./ai-ui";
+import { ReviewItemCard } from "./review-item-card";
 import { CancelJobDialog } from "./jobs-page";
 
-type ItemFilter = "all" | "accepted" | "rejected" | "warning" | ItemStatus;
+type ItemFilter =
+  "all" | "accepted" | "pending" | "approved" | "rejected" | "warning" | "saved" | "discarded" | ItemStatus;
 
 /** C11 — Ket qua mot yeu cau sinh + duyet tung cau AI. Poll 3s toi khi xong. */
 export function JobDetailPage() {
@@ -66,6 +44,8 @@ export function JobDetailPage() {
   const markCancelling = useCancelling((s) => s.add);
   const [confirmCancel, setConfirmCancel] = React.useState(false);
   const [filter, setFilter] = React.useState<ItemFilter>("all");
+  const saveItems = useSaveItems(jobId ?? 0);
+  const [saveResult, setSaveResult] = React.useState<{ itemNo: number; message: string }[]>([]);
 
   // Toast khi yeu cau vua chay xong trong luc dang mo trang
   const prevStatus = React.useRef<string | null>(null);
@@ -77,7 +57,9 @@ export function JobDetailPage() {
     if (prev && prev !== status && (prev === "RUNNING" || prev === "VALIDATING" || prev === "QUEUED")) {
       const j = q.data.job;
       if (status === "DONE")
-        toast.success(`Hoàn tất: ${j.acceptedCount} câu đạt, ${j.rejectedCount} câu bị loại`);
+        toast.success(
+          `Hoàn tất: ${j.acceptedCount} câu đạt, ${j.rejectedCount} câu bị loại — hãy duyệt trước khi lưu`,
+        );
       else if (status === "FAILED") toast.error("Yêu cầu sinh bị lỗi");
       else if (status === "CANCELLED") toast.info("Đã hủy yêu cầu");
     }
@@ -109,11 +91,23 @@ export function JobDetailPage() {
   const d = q.data;
   const j = d.job;
   const active = isActive(j.status);
-  const canRetry = (j.status === "FAILED" || j.status === "CANCELLED") && j.acceptedCount === 0;
+  const canRetry = (j.status === "FAILED" || j.status === "CANCELLED") && (j.savedCount ?? 0) === 0;
   const isCancelling = active && cancelling.includes(j.id);
 
   const counts = countItems(d.items);
   const shown = d.items.filter((i) => matches(i, filter));
+  const toSave = d.items.filter(readyToSave).length;
+  const regenerating = d.itemJobs?.some((x) => isActive(x.status)) ?? false;
+  const save = () =>
+    saveItems.mutate(undefined, {
+      onSuccess: (r) => {
+        setSaveResult(r.failures);
+        if (r.saved) toast.success(`Đã lưu ${r.saved} câu vào ngân hàng ở trạng thái Nháp`);
+        if (r.failures.length)
+          toast.error(`${r.failures.length} câu bị ngân hàng từ chối — xem chi tiết ở đầu trang`);
+      },
+      onError: (e) => toast.error(isApiError(e) ? e.message : "Không lưu được"),
+    });
 
   return (
     <>
@@ -131,15 +125,57 @@ export function JobDetailPage() {
           </>
         }
         actions={
-          j.status === "DONE" && j.acceptedCount > 0 ? (
-            <Button asChild size="sm" className="h-9">
-              <Link href="/admin/cau-hoi?source=AI_GENERATED&status=DRAFT">
-                Mở trong Ngân hàng câu hỏi <ExternalLink />
-              </Link>
-            </Button>
+          j.status === "DONE" ? (
+            <>
+              {(j.savedCount ?? 0) > 0 && (
+                <Button asChild variant="secondary" size="sm" className="h-9">
+                  <Link href="/admin/cau-hoi?source=AI_GENERATED&status=DRAFT">
+                    Mở trong Ngân hàng câu hỏi <ExternalLink />
+                  </Link>
+                </Button>
+              )}
+              <Button size="sm" className="h-9" disabled={!toSave || saveItems.isPending} onClick={save}>
+                <BadgeCheck />{" "}
+                {saveItems.isPending ? "Đang lưu…" : `Lưu ${toSave} câu đã duyệt vào ngân hàng`}
+              </Button>
+            </>
           ) : null
         }
       />
+
+      {j.status === "DONE" && d.items.length > 0 && (
+        <div className="-mt-2 mb-3 flex items-start gap-3 rounded-xl border border-[#DDD6FE] bg-[#F5F3FF]/60 px-4 py-3 text-[13px] text-slate-700">
+          <Sparkles className="mt-0.5 size-4 shrink-0 text-[#7C3AED]" aria-hidden />
+          <p className="flex-1">
+            Câu AI sinh <b>chưa vào ngân hàng</b>: bấm <b>Giữ</b>, <b>Sửa</b> hoặc <b>Sinh lại</b> từng câu
+            (câu bị loại cũng sửa được), rồi <b>Lưu vào ngân hàng</b>. Đã duyệt{" "}
+            <b className="tabular-nums">
+              {counts.approved + counts.saved}/{d.items.length - counts.discarded}
+            </b>{" "}
+            câu · <b className="tabular-nums">{counts.saved}</b> đã vào ngân hàng
+            {counts.discarded > 0 && <> · {counts.discarded} đã bỏ</>}
+            {regenerating && <> · đang sinh lại…</>}
+          </p>
+        </div>
+      )}
+
+      {saveResult.length > 0 && (
+        <div
+          role="alert"
+          className="mb-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-[13px] text-red-800"
+        >
+          <p className="font-semibold">
+            Ngân hàng câu hỏi từ chối {saveResult.length} câu (vẫn ở trang duyệt, hãy sửa rồi lưu lại):
+          </p>
+          <ul className="mt-1 list-disc pl-5">
+            {saveResult.map((f) => (
+              <li key={f.itemNo}>
+                Câu {f.itemNo}: {f.message}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
 
       {j.status === "DONE" && d.items.length > 0 && (
         <div
@@ -161,7 +197,7 @@ export function JobDetailPage() {
             dot="bg-[#16A34A]"
             activeClass="ring-[#16A34A]"
           >
-            {counts.accepted} đạt
+            {counts.accepted} đạt kiểm tra
           </SummaryPill>
           {REJECT_STATUSES.filter((s) => counts.byStatus[s]).map((s) => (
             <SummaryPill
@@ -247,9 +283,12 @@ export function JobDetailPage() {
               {(
                 [
                   ["all", `Tất cả (${d.items.length})`],
-                  ["accepted", `Đạt (${counts.accepted})`],
-                  ["rejected", `Bị loại (${d.items.length - counts.accepted})`],
+                  ["pending", `Chờ duyệt (${counts.pending})`],
+                  ["approved", `Đã duyệt (${counts.approved})`],
+                  ["rejected", `Bị loại (${counts.rejected})`],
                   ["warning", `Có cảnh báo (${counts.warning})`],
+                  ["saved", `Đã lưu (${counts.saved})`],
+                  ["discarded", `Đã bỏ (${counts.discarded})`],
                 ] as const
               ).map(([v, label]) => (
                 <button
@@ -266,7 +305,6 @@ export function JobDetailPage() {
                   {label}
                 </button>
               ))}
-              <span className="ml-auto pr-2 text-xs text-slate-500">Sắp xếp: thứ tự sinh</span>
             </div>
           )}
 
@@ -298,7 +336,14 @@ export function JobDetailPage() {
           ) : (
             <div className="space-y-3">
               {shown.map((it) => (
-                <ItemCard key={it.id} item={it} jobId={j.id} jobFinished={!active} />
+                <ReviewItemCard
+                  key={it.id}
+                  item={it}
+                  job={j}
+                  itemJob={d.itemJobs?.find((x) => x.itemId === it.id)}
+                  pageFrom={d.pageFrom}
+                  pageTo={d.pageTo}
+                />
               ))}
             </div>
           )}
@@ -326,22 +371,31 @@ export function JobDetailPage() {
 
 function countItems(items: GenerationItem[]) {
   const byStatus: Partial<Record<ItemStatus, number>> = {};
-  let accepted = 0;
-  let warning = 0;
+  const c = { accepted: 0, warning: 0, pending: 0, approved: 0, rejected: 0, saved: 0, discarded: 0 };
   for (const i of items) {
-    if (i.questionId != null) accepted++;
+    if (i.status === "ACCEPTED") c.accepted++;
     else byStatus[i.status] = (byStatus[i.status] ?? 0) + 1;
-    if (i.warnings.length) warning++;
+    if (i.status !== "ACCEPTED" && i.questionId == null && i.reviewState !== "DISCARDED") c.rejected++;
+    if (i.warnings.length) c.warning++;
+    if (i.questionId != null) c.saved++;
+    else if (i.reviewState === "DISCARDED") c.discarded++;
+    else if (isApproved(i)) c.approved++;
+    else c.pending++;
   }
-  return { byStatus, accepted, warning };
+  return { byStatus, ...c };
 }
 
 function matches(i: GenerationItem, f: ItemFilter) {
   if (f === "all") return true;
-  if (f === "accepted") return i.questionId != null;
-  if (f === "rejected") return i.questionId == null;
+  if (f === "pending") return i.questionId == null && i.reviewState === "PENDING";
+  if (f === "approved") return i.questionId == null && isApproved(i);
+  if (f === "rejected")
+    return i.status !== "ACCEPTED" && i.questionId == null && i.reviewState !== "DISCARDED";
   if (f === "warning") return i.warnings.length > 0;
-  return i.questionId == null && i.status === f;
+  if (f === "saved") return i.questionId != null;
+  if (f === "discarded") return i.questionId == null && i.reviewState === "DISCARDED";
+  if (f === "accepted") return i.status === "ACCEPTED";
+  return i.status === f;
 }
 
 function SummaryPill({
@@ -373,294 +427,6 @@ function SummaryPill({
       {dot && <span className={cn("size-2 rounded-full", dot)} aria-hidden />}
       {children}
     </button>
-  );
-}
-
-// ---------------- the cau ----------------
-
-function ItemCard({
-  item,
-  jobId,
-  jobFinished,
-}: {
-  item: GenerationItem;
-  jobId: number;
-  jobFinished: boolean;
-}) {
-  const index = useTopicIndex();
-  const keep = useKeepItem(jobId);
-  const [open, setOpen] = React.useState(false);
-  const [confirm, setConfirm] = React.useState(false);
-  const [error, setError] = React.useState<string | null>(null);
-  const q = item.question;
-  const kept = isKept(item);
-  const accepted = item.status === "ACCEPTED";
-  const type = q?.questionType as QuestionType | undefined;
-  const level = q?.difficulty as Difficulty | undefined;
-  const topic = q?.topicId ? index.byId.get(q.topicId) : undefined;
-  const key = q ? (q.questionType === "MCQ_4" ? q.correctOption : q.answerValue) : null;
-  const verifyOk =
-    item.verifyAnswer != null && key != null && item.verifyAnswer.toUpperCase() === key.toUpperCase();
-  const tone = item.status === "REJECTED_SOURCE" ? "orange" : item.status === "DUPLICATE" ? "slate" : "red";
-
-  return (
-    <article
-      aria-labelledby={`item-${item.id}`}
-      className={cn(
-        "rounded-xl border bg-white p-5",
-        accepted || kept ? "border-slate-200" : "border-slate-200 bg-white",
-      )}
-    >
-      <header className="flex flex-wrap items-center gap-2">
-        <Chip id={`item-${item.id}`} className="bg-slate-100 px-2 py-1 text-slate-700">
-          Câu {item.itemNo}
-        </Chip>
-        <ItemStatusBadge item={item} />
-        {kept && (
-          <Chip className="bg-[#F5F3FF] px-2 py-1 text-[#7C3AED]">
-            <BadgeCheck className="size-3.5" aria-hidden /> Admin đã giữ lại
-          </Chip>
-        )}
-        <CheckPipeline item={item} />
-        {(accepted || kept) && <AiTag />}
-        <span className="ml-auto">
-          {item.questionId != null ? (
-            <Link
-              href={`/admin/cau-hoi/${item.questionId}`}
-              className="inline-flex items-center gap-1 text-[13px] font-medium text-[#2563EB] hover:underline"
-            >
-              Mở câu #{item.questionId} <ArrowRight className="size-3.5" />
-            </Link>
-          ) : canKeep(item) && jobFinished ? (
-            <Button
-              variant="secondary"
-              size="sm"
-              className="h-8"
-              onClick={() => setConfirm(true)}
-              disabled={keep.isPending}
-            >
-              Vẫn giữ câu này
-            </Button>
-          ) : null}
-        </span>
-      </header>
-
-      {q && (
-        <p className="mt-3 flex flex-wrap items-center gap-1.5 text-[12.5px] text-slate-600">
-          <span className="rounded bg-slate-100 px-2 py-0.5">
-            {[
-              type ? TYPE_META[type].short : q.questionType,
-              level && DIFFICULTY_META[level] ? DIFFICULTY_META[level].label : q.difficulty,
-              topic?.name ?? (q.topicId ? `Chuyên đề #${q.topicId}` : null),
-              q.grade ? `Lớp ${q.grade}` : null,
-            ]
-              .filter(Boolean)
-              .join(" · ")}
-          </span>
-        </p>
-      )}
-
-      {!accepted && !kept && item.rejectReason && (
-        <div
-          className={cn(
-            "mt-3 flex items-start gap-2.5 rounded-lg px-4 py-3",
-            tone === "orange" ? "bg-[#FFEDD5]/70" : tone === "slate" ? "bg-slate-100" : "bg-red-50",
-          )}
-        >
-          <TriangleAlert
-            className={cn(
-              "mt-0.5 size-4 shrink-0",
-              tone === "orange" ? "text-[#EA580C]" : tone === "slate" ? "text-slate-500" : "text-red-600",
-            )}
-            aria-hidden
-          />
-          <div className="text-[13px]">
-            <p
-              className={cn(
-                "font-semibold",
-                tone === "orange" ? "text-[#9A3412]" : tone === "slate" ? "text-slate-700" : "text-red-800",
-              )}
-            >
-              Lý do hệ thống loại tự động
-            </p>
-            <p
-              className={cn(
-                tone === "orange" ? "text-[#C2410C]" : tone === "slate" ? "text-slate-600" : "text-red-700",
-              )}
-            >
-              {item.rejectReason}
-            </p>
-            {item.status === "REJECTED_RULES" && (
-              <p className="mt-1 text-xs text-slate-500">Câu thiếu dữ liệu bắt buộc, không thể lưu.</p>
-            )}
-          </div>
-        </div>
-      )}
-
-      {q ? (
-        <>
-          <div className="mt-3 text-[15px] leading-relaxed text-slate-900">
-            <Markdown>{q.stem}</Markdown>
-          </div>
-          {q.questionType === "MCQ_4" && q.options && q.options.length > 0 ? (
-            <ul className="mt-3 grid grid-cols-2 gap-2">
-              {q.options.map((o, i) => {
-                const label = OPTION_LABELS[i] ?? String(i + 1);
-                const correct = label === q.correctOption;
-                return (
-                  <li
-                    key={label}
-                    className={cn(
-                      "flex items-start gap-2 rounded-lg border px-3.5 py-2.5 text-[14px]",
-                      correct ? "border-[#86EFAC] bg-[#F0FDF4]" : "border-slate-200 bg-slate-50",
-                    )}
-                  >
-                    <span className={cn("font-semibold", correct ? "text-[#15803D]" : "text-slate-500")}>
-                      {label}.
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <Markdown inline>{o}</Markdown>
-                    </span>
-                    {correct && (
-                      <CircleCheck
-                        className="mt-0.5 size-4 shrink-0 text-[#16A34A]"
-                        aria-label="Đáp án AI chọn"
-                      />
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
-          ) : (
-            q.answerValue && (
-              <p className="mt-3 inline-flex items-center gap-2 rounded-lg border border-[#86EFAC] bg-[#F0FDF4] px-3.5 py-2 text-[14px]">
-                <span className="text-slate-600">Đáp án:</span>
-                <b className="text-[#15803D]">{q.answerValue}</b>
-              </p>
-            )
-          )}
-
-          {item.sourceQuote && (
-            <div className="mt-4">
-              <SourceQuote quote={item.sourceQuote} page={item.sourcePage} />
-            </div>
-          )}
-
-          <div className="mt-3 flex flex-wrap items-center gap-2">
-            {item.verifyAnswer != null ? (
-              <Chip
-                className={cn(
-                  "px-2.5 py-1.5 text-[12.5px]",
-                  verifyOk ? "bg-blue-50 text-blue-700" : "bg-red-50 text-red-700",
-                )}
-              >
-                {verifyOk ? (
-                  <CircleCheck className="size-3.5" aria-hidden />
-                ) : (
-                  <XCircle className="size-3.5" aria-hidden />
-                )}
-                {verifyOk
-                  ? `Giải lại độc lập: ${item.verifyAnswer} ✓ khớp`
-                  : `Giải lại độc lập ra ${item.verifyAnswer}, AI soạn ghi ${key ?? "—"}`}
-              </Chip>
-            ) : (
-              (accepted || kept) && (
-                <Chip className="bg-slate-100 px-2.5 py-1.5 text-[12.5px] text-slate-600">
-                  Chưa giải lại được
-                </Chip>
-              )
-            )}
-            {item.warnings.map((w) => (
-              <Chip
-                key={w}
-                className="max-w-full bg-[#FEF9C3] px-2.5 py-1.5 text-[12.5px] whitespace-normal text-[#A16207]"
-              >
-                <TriangleAlert className="size-3.5 shrink-0" aria-hidden /> {humanizeWarning(w)}
-              </Chip>
-            ))}
-          </div>
-
-          {(q.solution || (q.distractorNotes && q.distractorNotes.length > 0)) && (
-            <div className="mt-3 border-t border-slate-100 pt-3">
-              <button
-                type="button"
-                aria-expanded={open}
-                onClick={() => setOpen((v) => !v)}
-                className="flex items-center gap-1 text-[13px] font-medium text-slate-600 hover:text-slate-900"
-              >
-                <ChevronDown
-                  className={cn("size-4 transition-transform", open && "rotate-180")}
-                  aria-hidden
-                />
-                {open ? "Ẩn lời giải" : "Xem lời giải"}
-              </button>
-              {open && (
-                <div className="mt-2 space-y-3 text-[14px] text-slate-700">
-                  {q.solution && (
-                    <div className="rounded-lg bg-slate-50 px-4 py-3">
-                      <Markdown>{q.solution}</Markdown>
-                    </div>
-                  )}
-                  {q.distractorNotes && q.distractorNotes.length > 0 && (
-                    <div>
-                      <p className="mb-1 text-xs font-semibold tracking-wide text-slate-500 uppercase">
-                        Ghi chú phương án nhiễu
-                      </p>
-                      <ul className="list-disc space-y-0.5 pl-5 text-[13px]">
-                        {q.distractorNotes.map((n) => (
-                          <li key={n}>
-                            <Markdown inline>{n}</Markdown>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  )}
-                </div>
-              )}
-            </div>
-          )}
-        </>
-      ) : (
-        <p className="mt-3 text-[13px] text-slate-500">Dữ liệu câu hỏi không đọc được.</p>
-      )}
-
-      {error && (
-        <p
-          role="alert"
-          className="mt-3 flex items-start gap-1.5 rounded-md bg-red-50 px-3 py-2 text-[13px] text-red-700"
-        >
-          <CircleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden />
-          {error}
-        </p>
-      )}
-
-      <ConfirmDialog
-        open={confirm}
-        onOpenChange={setConfirm}
-        title="Vẫn giữ câu này?"
-        description={
-          <>
-            Câu sẽ vào ngân hàng ở trạng thái Nháp kèm cảnh báo “Admin lưu thủ công dù bị loại ở bước kiểm tra
-            tự động”. Người duyệt cần kiểm tra kỹ:{" "}
-            <b>{item.rejectReason ?? ITEM_STATUS_META[item.status].label}</b>.
-          </>
-        }
-        confirmLabel="Giữ lại câu"
-        pending={keep.isPending}
-        onConfirm={() =>
-          keep.mutate(item.id, {
-            onSuccess: () => {
-              setError(null);
-              setConfirm(false);
-            },
-            onError: (e) => {
-              setConfirm(false);
-              setError(isApiError(e) ? e.message : "Không giữ lại được câu này, vui lòng thử lại.");
-            },
-          })
-        }
-      />
-    </article>
   );
 }
 

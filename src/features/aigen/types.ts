@@ -54,9 +54,12 @@ export interface JobSummary {
   topicIds: number[];
   questionType: QuestionType | null;
   difficulty: Difficulty | null;
-  grade: number;
+  grade: number | null;
   requestedCount: number;
+  /** So cau qua kiem tra tu dong. */
   acceptedCount: number;
+  /** So cau admin da duyet va luu vao ngan hang. */
+  savedCount: number;
   rejectedCount: number;
   progressDone: number;
   progressTotal: number;
@@ -95,7 +98,41 @@ export interface GenerationItem {
   sourcePage: number | null;
   sourceQuote: string | null;
   verifyAnswer: string | null;
+  /** Co khi admin da luu cau vao ngan hang (cau nhap). */
   questionId: number | null;
+  reviewState: ReviewState;
+  /** Ban AI goc neu cau da bi sua / sinh lai. */
+  originalQuestion: GeneratedQuestionView | null;
+}
+
+export type ReviewState = "PENDING" | "KEPT" | "EDITED" | "DISCARDED";
+
+export interface ItemJob {
+  itemId: number;
+  jobId: number;
+  status: JobStatus;
+  error: string | null;
+}
+
+/** POST /jobs/{id}/save */
+export interface SaveItemsResponse {
+  saved: number;
+  failures: { itemId: number; itemNo: number; message: string }[];
+  job: JobDetail;
+}
+
+/** PUT /jobs/{id}/items/{itemId} */
+export interface UpdateItemRequest {
+  questionType: "MCQ_4" | "FILL_IN";
+  difficulty: string;
+  topicId: number;
+  stem: string;
+  options: string[];
+  correctOption: string | null;
+  answerValue: string | null;
+  solution: string;
+  sourcePage: number | null;
+  sourceQuote: string;
 }
 
 /** JobDetailResponse */
@@ -110,6 +147,8 @@ export interface JobDetail {
   cacheReadTokens: number;
   cacheWriteTokens: number;
   items: GenerationItem[];
+  /** Job sinh lai gan nhat cua tung cau. */
+  itemJobs: ItemJob[];
 }
 
 /** UsageResponse */

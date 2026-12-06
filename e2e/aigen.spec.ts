@@ -56,15 +56,56 @@ test("tải tài liệu → tạo yêu cầu → theo dõi tiến độ tới kh
   await expect(page.getByRole("article")).toHaveCount(5);
 });
 
-test("giữ lại câu nghi sai đáp án và lỗi khoảng trang", async ({ page }) => {
+test("duyệt câu: giữ câu bị loại, sửa, sinh lại, đối chiếu nguồn rồi lưu vào ngân hàng", async ({ page }) => {
+  test.setTimeout(90_000);
   await loginAdmin(page);
   await page.goto("/admin/ai/yeu-cau/1");
-  const card = page.getByRole("article").filter({ hasText: "Nghi sai đáp án" }).first();
-  await card.getByRole("button", { name: "Vẫn giữ câu này" }).click();
-  await page.getByRole("button", { name: "Giữ lại câu" }).click();
-  await expect(card.getByText("Admin đã giữ lại")).toBeVisible();
-  await expect(card.getByRole("link", { name: /Mở câu #\d+/ })).toBeVisible();
+  await expect(page.getByText(/chưa vào ngân hàng/)).toBeVisible();
 
+  // giu cau bi loai: phai xac nhan da xem ly do
+  // co dinh the theo id (trang thai cau doi sau khi sua / sinh lai)
+  const pin = async (text: string) => {
+    const id = await page
+      .getByRole("article")
+      .filter({ hasText: text })
+      .first()
+      .getAttribute("aria-labelledby");
+    return page.locator(`article[aria-labelledby="${id}"]`);
+  };
+  const verify = await pin("Nghi sai đáp án");
+  await verify.getByRole("button", { name: "Giữ" }).click();
+  await page.getByRole("button", { name: "Đã xem, vẫn giữ" }).click();
+  await expect(verify.getByText("Đã giữ")).toBeVisible();
+
+  // sua cau khong khop nguon: doi chieu trang truoc, roi sua dap an
+  const source = await pin("Không khớp nguồn");
+  await source.getByRole("button", { name: /Đối chiếu trang/ }).click();
+  await expect(page.getByRole("dialog").getByText("Không tìm thấy nguyên văn đoạn trích")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await source.getByRole("button", { name: "Sửa" }).click();
+  await source.getByLabel("Đoạn trích nguồn (nguyên văn)").fill("");
+  await source.getByRole("button", { name: "Lưu câu" }).click();
+  await expect(source.getByText("Đã sửa", { exact: true })).toBeVisible();
+  await expect(source.getByRole("button", { name: "So với bản AI gốc" })).toBeVisible();
+
+  // sinh lai cau trung
+  const dup = await pin("Trùng câu đã có");
+  await dup.getByRole("button", { name: "Sinh lại" }).click();
+  await page.getByLabel("Yêu cầu thêm (không bắt buộc)").fill("đổi số liệu");
+  await page.getByRole("dialog").getByRole("button", { name: "Sinh lại" }).click();
+  await expect(dup.getByText("AI đang sinh lại câu này…")).toBeVisible();
+  await expect(dup.getByText("AI đang sinh lại câu này…")).toBeHidden({ timeout: 15_000 });
+  await expect(dup.getByText(/Đã sinh lại theo yêu cầu: đổi số liệu/)).toBeVisible();
+
+  // luu cac cau da duyet
+  await page.getByRole("button", { name: /Lưu 2 câu đã duyệt vào ngân hàng/ }).click();
+  await expect(verify.getByRole("link", { name: /Mở câu #\d+/ })).toBeVisible();
+  await expect(source.getByRole("link", { name: /Mở câu #\d+/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Lưu 0 câu/ })).toBeDisabled();
+});
+
+test("tạo yêu cầu: tài liệu dài bắt buộc chọn khoảng trang", async ({ page }) => {
+  await loginAdmin(page);
   // tai lieu 64 trang: bat buoc chon khoang trang <= 40
   await page.goto("/admin/ai/tao?documentId=6");
   await expect(page.getByLabel("Trang bắt đầu")).toHaveValue("1");

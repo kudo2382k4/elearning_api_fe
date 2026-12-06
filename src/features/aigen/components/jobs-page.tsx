@@ -163,7 +163,7 @@ export function JobsPage() {
                   const href = `/admin/ai/yeu-cau/${j.id}`;
                   const topics = j.topicIds.map((t) => index.byId.get(t)?.name ?? `#${t}`);
                   const canRetry =
-                    (j.status === "FAILED" || j.status === "CANCELLED") && j.acceptedCount === 0;
+                    (j.status === "FAILED" || j.status === "CANCELLED") && (j.savedCount ?? 0) === 0;
                   return (
                     <tr
                       key={j.id}
@@ -242,6 +242,9 @@ export function JobsPage() {
                             <span className="text-[#16A34A]">{j.acceptedCount} đạt</span>
                             <span className="text-slate-400"> · </span>
                             <span className="text-[#DC2626]">{j.rejectedCount} loại</span>
+                            <span className="block text-xs font-normal text-slate-500">
+                              {(j.savedCount ?? 0) > 0 ? `${j.savedCount} đã vào ngân hàng` : "Chờ duyệt"}
+                            </span>
                           </span>
                         ) : (
                           <span className="text-slate-400">—</span>

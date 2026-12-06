@@ -706,9 +706,7 @@ export const examState = (
       availableAt: null,
       startedAt: status === "IN_PROGRESS" ? new Date().toISOString() : null,
       deadline:
-        status === "IN_PROGRESS"
-          ? new Date(Date.now() + p.durationMinutes * 60_000).toISOString()
-          : null,
+        status === "IN_PROGRESS" ? new Date(Date.now() + p.durationMinutes * 60_000).toISOString() : null,
       submittedAt: null,
       autoSubmitted: false,
       numberFrom: null,
@@ -729,8 +727,7 @@ export const examState = (
     nextPartAutoStartAt:
       inProgress && partPending && partNo > 1 ? new Date(Date.now() + 120_000).toISOString() : null,
     parts,
-    part3Options:
-      inProgress && partPending && partNo === 3 ? blueprints[0].parts[2].options : null,
+    part3Options: inProgress && partPending && partNo === 3 ? blueprints[0].parts[2].options : null,
     current:
       inProgress && !partPending && activePart?.deadline
         ? mockCurrentPart(partNo, activePart.deadline)

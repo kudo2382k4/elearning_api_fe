@@ -4,18 +4,19 @@ import * as React from "react";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { create } from "zustand";
-import { api, apiDelete, apiGet, apiPost } from "@/lib/api/client";
+import { api, apiDelete, apiGet, apiPost, apiPut } from "@/lib/api/client";
 import { isApiError, type PageResponse } from "@/lib/api/types";
 import { qbKeys } from "@/features/questionbank/api";
 import { isActive } from "../config";
 import type {
   CreateJobRequest,
   EstimateResponse,
-  GenerationItem,
   JobDetail,
   JobStatus,
   JobSummary,
+  SaveItemsResponse,
   SourceDocument,
+  UpdateItemRequest,
   UsageResponse,
 } from "../types";
 
@@ -168,7 +169,13 @@ export function useJob(id: number | null | undefined) {
     queryKey: aiKeys.job(id ?? 0),
     queryFn: () => apiGet<JobDetail>(`${BASE}/jobs/${id}`),
     enabled: !!id,
-    refetchInterval: (q) => (visible && q.state.data && isActive(q.state.data.job.status) ? 3_000 : false),
+    // poll khi job dang chay hoac co cau dang duoc sinh lai
+    refetchInterval: (q) =>
+      visible &&
+      q.state.data &&
+      (isActive(q.state.data.job.status) || q.state.data.itemJobs?.some((x) => isActive(x.status)))
+        ? 3_000
+        : false,
   });
 }
 
@@ -216,29 +223,83 @@ function useJobAction(path: "cancel" | "retry", success: string) {
 export const useCancelJob = () => useJobAction("cancel", "Đã gửi yêu cầu hủy");
 export const useRetryJob = () => useJobAction("retry", "Đã xếp hàng chạy lại");
 
-/** Giu lai cau bi loai -> tao cau nhap trong ngan hang. */
-export function useKeepItem(jobId: number) {
+// ---------------- Duyet cau truoc khi vao ngan hang ----------------
+
+/** Thao tac tren mot cau: may chu tra ve chi tiet job moi -> thay cache. */
+function useItemMutation<V>(jobId: number, fn: (v: V) => Promise<JobDetail>) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (itemId: number) => apiPost<GenerationItem>(`${BASE}/jobs/${jobId}/items/${itemId}/accept`),
-    onSuccess: (item) => {
-      qc.setQueryData<JobDetail>(aiKeys.job(jobId), (d) =>
-        d
-          ? {
-              ...d,
-              job: {
-                ...d.job,
-                acceptedCount: d.job.acceptedCount + 1,
-                rejectedCount: Math.max(0, d.job.rejectedCount - 1),
-              },
-              items: d.items.map((i) => (i.id === item.id ? item : i)),
-            }
-          : d,
-      );
+    mutationFn: fn,
+    onSuccess: (detail) => {
+      qc.setQueryData(aiKeys.job(jobId), detail);
+      void qc.invalidateQueries({ queryKey: aiKeys.jobs, refetchType: "none" });
+    },
+  });
+}
+
+export const useReviewItem = (jobId: number) =>
+  useItemMutation(
+    jobId,
+    ({
+      itemId,
+      state,
+      acknowledgeWarnings,
+    }: {
+      itemId: number;
+      state: "KEPT" | "DISCARDED" | "PENDING";
+      acknowledgeWarnings?: boolean;
+    }) =>
+      apiPost<JobDetail>(`${BASE}/jobs/${jobId}/items/${itemId}/review`, {
+        state,
+        acknowledgeWarnings: !!acknowledgeWarnings,
+      }),
+  );
+
+export const useEditItem = (jobId: number) =>
+  useItemMutation(jobId, ({ itemId, body }: { itemId: number; body: UpdateItemRequest }) =>
+    apiPut<JobDetail>(`${BASE}/jobs/${jobId}/items/${itemId}`, body),
+  );
+
+export const useRegenerateItem = (jobId: number) => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ itemId, note }: { itemId: number; note?: string }) =>
+      apiPost<JobDetail>(`${BASE}/jobs/${jobId}/items/${itemId}/regenerate`, { note: note?.trim() || null }),
+    onSuccess: (detail) => {
+      qc.setQueryData(aiKeys.job(jobId), detail);
+      void qc.invalidateQueries({ queryKey: ["ai", "usage"] });
+    },
+  });
+};
+
+/** Luu cac cau da Giu / Sua vao ngan hang (cau nhap, van qua duyet cua ngan hang). */
+export function useSaveItems(jobId: number) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => apiPost<SaveItemsResponse>(`${BASE}/jobs/${jobId}/save`),
+    onSuccess: (r) => {
+      qc.setQueryData(aiKeys.job(jobId), r.job);
       void qc.invalidateQueries({ queryKey: aiKeys.jobs });
       void qc.invalidateQueries({ queryKey: qbKeys.all });
-      toast.success(`Đã đưa câu vào ngân hàng (câu #${item.questionId}) ở trạng thái nháp`);
     },
+  });
+}
+
+/** Text cac trang tai lieu (doi chieu doan trich nguon). */
+export function useDocumentPages(
+  documentId: number | null | undefined,
+  from: number | null,
+  to: number | null,
+) {
+  return useQuery({
+    queryKey: ["ai", "documents", "pages", documentId, from, to],
+    queryFn: () =>
+      apiGet<{ pageNo: number; text: string }[]>(`${BASE}/documents/${documentId}/pages`, {
+        from: from ?? undefined,
+        to: to ?? undefined,
+      }),
+    enabled: !!documentId,
+    staleTime: Infinity,
   });
 }
 

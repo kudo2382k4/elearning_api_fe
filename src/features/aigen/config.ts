@@ -1,4 +1,4 @@
-import type { GenerationItem, GenerationMode, ItemStatus, JobStatus } from "./types";
+import type { GenerationItem, GenerationMode, ItemStatus, JobStatus, ReviewState } from "./types";
 
 export const JOB_STATUS_META: Record<JobStatus, { label: string; className: string; spinning?: boolean }> = {
   QUEUED: { label: "Đang chờ", className: "bg-[#F1F5F9] text-[#64748B]" },
@@ -13,7 +13,7 @@ export const ACTIVE_STATUSES: readonly JobStatus[] = ["QUEUED", "RUNNING", "VALI
 export const isActive = (s: JobStatus) => ACTIVE_STATUSES.includes(s);
 
 export const ITEM_STATUS_META: Record<ItemStatus, { label: string; short: string; className: string }> = {
-  ACCEPTED: { label: "Đạt · đã vào ngân hàng", short: "Đạt", className: "bg-[#DCFCE7] text-[#16A34A]" },
+  ACCEPTED: { label: "Đạt kiểm tra", short: "Đạt", className: "bg-[#DCFCE7] text-[#16A34A]" },
   REJECTED_RULES: { label: "Sai quy tắc", short: "sai quy tắc", className: "bg-[#FEE2E2] text-[#DC2626]" },
   REJECTED_SOURCE: {
     label: "Không khớp nguồn",
@@ -114,13 +114,30 @@ export function checkStates(item: Pick<GenerationItem, "status" | "warnings">): 
   return states;
 }
 
-/** Cau co the bam "Van giu cau nay": bi loai (tru sai quy tac) va chua vao ngan hang. */
-export const canKeep = (item: Pick<GenerationItem, "status" | "questionId">) =>
-  item.questionId == null && item.status !== "ACCEPTED" && item.status !== "REJECTED_RULES";
+/** Cau da luu vao ngan hang (khong sua o trang duyet nua). */
+export const isSaved = (item: Pick<GenerationItem, "questionId">) => item.questionId != null;
 
-/** Cau admin da giu lai du bi loai. */
-export const isKept = (item: Pick<GenerationItem, "status" | "questionId">) =>
-  item.questionId != null && item.status !== "ACCEPTED";
+/** Giu nguyen duoc khong: cau vi pham quy tac phai Sua / Sinh lai. */
+export const canKeep = (item: Pick<GenerationItem, "status" | "questionId">) =>
+  item.questionId == null && item.status !== "REJECTED_RULES";
+
+/** Giu cau bi loai o buoc kiem tra (nguon / giai lai / trung) can xac nhan da xem ly do. */
+export const needsAck = (item: Pick<GenerationItem, "status">) =>
+  item.status !== "ACCEPTED" && item.status !== "REJECTED_RULES";
+
+export const isApproved = (item: Pick<GenerationItem, "reviewState">) =>
+  item.reviewState === "KEPT" || item.reviewState === "EDITED";
+
+/** Cau da duyet, chua luu -> se vao ngan hang khi bam "Luu vao ngan hang". */
+export const readyToSave = (item: Pick<GenerationItem, "reviewState" | "questionId">) =>
+  isApproved(item) && item.questionId == null;
+
+export const REVIEW_META: Record<ReviewState, { label: string; className: string }> = {
+  PENDING: { label: "Chờ duyệt", className: "bg-slate-100 text-slate-600" },
+  KEPT: { label: "Đã giữ", className: "bg-emerald-50 text-emerald-700" },
+  EDITED: { label: "Đã sửa", className: "bg-emerald-50 text-emerald-700" },
+  DISCARDED: { label: "Đã bỏ", className: "bg-slate-100 text-slate-400 line-through" },
+};
 
 // ---------------- dinh dang ----------------
 

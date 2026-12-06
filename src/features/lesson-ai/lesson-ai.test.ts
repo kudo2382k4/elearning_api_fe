@@ -5,7 +5,7 @@ import { lessonAiHandlers } from "@/mocks/handlers/lesson-ai";
 import { aigenHandlers } from "@/mocks/handlers/aigen";
 import { adminHandlers, mockAdminLessons } from "@/mocks/handlers/admin";
 import { countPlaceholders, needsReview, renderSectionMarkdown, reviewProgress } from "./config";
-import { locateQuote } from "./components/draft-review-page";
+import { locateQuote } from "@/lib/utils/locate-quote";
 import type { DraftItem, DraftSection, LessonDraft, LessonJob } from "./types";
 
 const item = (p: Partial<DraftItem> & { content: string }): DraftItem => ({

@@ -8,6 +8,7 @@ import type {
   JobStatus,
   JobSummary,
   SourceDocument,
+  UpdateItemRequest,
 } from "@/features/aigen/types";
 import type { CreateQuestionRequest, Difficulty, OptionLabel } from "@/features/questionbank/types";
 import { ADMIN_ID } from "../fixtures/admin";
@@ -46,10 +47,22 @@ interface MockJob {
   items: GenerationItem[];
 }
 
+/** Job sinh lai mot cau (ITEM). */
+interface MockItemJob {
+  jobId: number;
+  parentId: number;
+  itemId: number;
+  note: string | null;
+  status: JobStatus;
+  error: string | null;
+  createdAt: string;
+}
+
 interface AigenDb {
   seq: number;
   documents: SourceDocument[];
   jobs: MockJob[];
+  itemJobs?: MockItemJob[];
 }
 
 const read = <T>(k: string): T | null => {
@@ -262,9 +275,12 @@ function generateItems(job: MockJob, doc: SourceDocument | undefined): Generatio
       warnings,
       question: view,
       sourcePage: page + offset,
-      sourceQuote: tpl.quote,
+      // cau "khong khop nguon": doan trich bi dien giai lai, khong co nguyen van tren trang
+      sourceQuote: status === "REJECTED_SOURCE" ? `Theo tài liệu, ${tpl.quote.toLowerCase()}` : tpl.quote,
       verifyAnswer: status === "REJECTED_VERIFY" ? wrong : status === "ACCEPTED" ? key : null,
       questionId: null,
+      reviewState: "PENDING",
+      originalQuestion: null,
     });
   }
   return items;
@@ -380,6 +396,7 @@ function seed(): AigenDb {
       grade: 12,
       requestedCount: 10,
       acceptedCount: 0,
+      savedCount: 0,
       rejectedCount: 0,
       progressDone: 0,
       progressTotal: 0,
@@ -472,27 +489,26 @@ function seed(): AigenDb {
       ),
     );
   }
+  // yeu cau #1 da duyet xong va luu cac cau dat vao ngan hang; cac yeu cau khac dang cho duyet
+  const first = jobs[0];
+  if (first?.summary.status === "DONE") {
+    for (const it of first.items) {
+      if (it.status !== "ACCEPTED" || !it.question) continue;
+      const r = mockCreateAiDraft(toCreateRequest(it.question), first.summary.requestedBy);
+      if (typeof r !== "number") continue;
+      it.reviewState = "KEPT";
+      it.questionId = r;
+      first.summary.savedCount++;
+    }
+  }
+  db.itemJobs = [];
   return db;
 }
 
-/** Danh id cho item, tao cau nhap cho cau dat, cap nhat so dem. */
+/** Danh id cho item, cap nhat so dem. Cau chua vao ngan hang: admin duyet roi moi luu. */
 function finalize(db: AigenDb, job: MockJob, items: GenerationItem[]): GenerationItem[] {
-  let accepted = 0;
-  const out = items.map((it) => {
-    let { status, rejectReason } = it;
-    let questionId: number | null = null;
-    if (status === "ACCEPTED" && it.question) {
-      const r = mockCreateAiDraft(toCreateRequest(it.question), job.summary.requestedBy);
-      if (typeof r === "number") {
-        questionId = r;
-        accepted++;
-      } else {
-        status = "REJECTED_RULES";
-        rejectReason = "Ngân hàng câu hỏi từ chối câu này";
-      }
-    }
-    return { ...it, id: ++db.seq, status, rejectReason, questionId };
-  });
+  const out = items.map((it) => ({ ...it, id: ++db.seq }));
+  const accepted = out.filter((i) => i.status === "ACCEPTED").length;
   job.summary.acceptedCount = accepted;
   job.summary.rejectedCount = out.length - accepted;
   job.summary.progressTotal = out.length;
@@ -500,8 +516,44 @@ function finalize(db: AigenDb, job: MockJob, items: GenerationItem[]): Generatio
   return out;
 }
 
+/** Luu cac cau da Giu / Sua chua luu vao ngan hang (giong GenerationReviewService.save). */
+function saveApproved(job: MockJob, actor: number) {
+  let saved = 0;
+  const failures: { itemId: number; itemNo: number; message: string }[] = [];
+  for (const it of job.items) {
+    if (it.questionId != null || !(it.reviewState === "KEPT" || it.reviewState === "EDITED") || !it.question)
+      continue;
+    if (getDb().itemJobs?.some((x) => x.itemId === it.id && ["QUEUED", "RUNNING"].includes(x.status)))
+      continue;
+    const r = mockCreateAiDraft(toCreateRequest(it.question), actor);
+    if (typeof r !== "number") {
+      failures.push({ itemId: it.id, itemNo: it.itemNo, message: "Ngân hàng câu hỏi từ chối câu này" });
+      continue;
+    }
+    it.questionId = r;
+    if (it.status !== "ACCEPTED")
+      it.warnings = [...it.warnings, "Admin giữ dù bị loại ở bước kiểm tra tự động"];
+    saved++;
+  }
+  job.summary.savedCount = (job.summary.savedCount ?? 0) + saved;
+  return { saved, failures };
+}
+
+/** Du lieu luu tu ban truoc (cau tu vao ngan hang) -> them truong duyet. */
+function migrate(d: AigenDb): AigenDb {
+  for (const j of d.jobs) {
+    j.summary.savedCount ??= j.items.filter((i) => i.questionId != null).length;
+    for (const i of j.items) {
+      i.reviewState ??= i.questionId != null ? "KEPT" : "PENDING";
+      i.originalQuestion ??= null;
+    }
+  }
+  d.itemJobs ??= [];
+  return d;
+}
+
 let db: AigenDb | null = null;
-const getDb = (): AigenDb => (db ??= read<AigenDb>(KEY) ?? seed());
+const getDb = (): AigenDb => (db ??= migrate(read<AigenDb>(KEY) ?? seed()));
 const save = () => write(KEY, db);
 
 // ---------------- mo phong worker ----------------
@@ -559,8 +611,42 @@ function advance(job: MockJob) {
   }
 }
 
+const ITEM_MS = 3_000;
+
+/** Sinh lai mot cau: ~3s, cau moi qua kiem tra, giu ban AI goc. */
+function advanceItem(x: MockItemJob) {
+  if (!["QUEUED", "RUNNING"].includes(x.status)) return;
+  const el = Date.now() - new Date(x.createdAt).getTime();
+  if (el < 800) return;
+  x.status = "RUNNING";
+  if (el < ITEM_MS) return;
+  const job = getDb().jobs.find((j) => j.summary.id === x.parentId);
+  const it = job?.items.find((i) => i.id === x.itemId);
+  x.status = "DONE";
+  if (!job || !it || !it.question || it.questionId != null) return;
+  const q = it.question;
+  it.originalQuestion ??= q;
+  const key = q.questionType === "MCQ_4" ? q.correctOption : q.answerValue;
+  it.question = {
+    ...q,
+    stem: q.stem.replace(/\s*\(bản sinh lại\)$/, "") + " (bản sinh lại)",
+  };
+  it.status = "ACCEPTED";
+  it.rejectReason = null;
+  it.verifyAnswer = key;
+  it.sourceQuote = it.originalQuestion
+    ? (BANK.find((b) => b.stem === it.originalQuestion!.stem)?.quote ?? it.sourceQuote)
+    : it.sourceQuote;
+  it.warnings = [`Đã sinh lại theo yêu cầu${x.note ? `: ${x.note}` : ""}`];
+  it.reviewState = "PENDING";
+  job.summary.costUsd = Math.round((usd(job.summary.costUsd) + 0.032) * 10_000) / 10_000;
+  job.summary.acceptedCount = job.items.filter((i) => i.status === "ACCEPTED").length;
+  job.summary.rejectedCount = job.items.length - job.summary.acceptedCount;
+}
+
 const advanceAll = () => {
   getDb().jobs.forEach(advance);
+  getDb().itemJobs!.forEach(advanceItem);
   save();
 };
 
@@ -575,6 +661,11 @@ const detail = (j: MockJob): JobDetail => ({
   cacheReadTokens: j.tokens.cacheRead,
   cacheWriteTokens: j.tokens.cacheWrite,
   items: j.items,
+  itemJobs: (getDb().itemJobs ?? [])
+    .filter((x) => x.parentId === j.summary.id)
+    .sort((a, b) => b.jobId - a.jobId)
+    .filter((x, i, arr) => arr.findIndex((y) => y.itemId === x.itemId) === i)
+    .map((x) => ({ itemId: x.itemId, jobId: x.jobId, status: x.status, error: x.error })),
 });
 
 function paginate<T>(all: T[], url: URL) {
@@ -657,6 +748,27 @@ export function budgetNumbers() {
 }
 
 const aiDisabled = () => read<number>("mock:ai-disabled") === 1;
+
+const regenerating = (itemId: number) =>
+  (getDb().itemJobs ?? []).some((x) => x.itemId === itemId && ["QUEUED", "RUNNING"].includes(x.status));
+
+/** Cau cua job da xong, chua luu vao ngan hang. */
+function openItem(params: Record<string, string | readonly string[] | undefined>) {
+  const job = getDb().jobs.find((x) => x.summary.id === Number(params.id));
+  if (!job || !["FROM_DOCUMENT", "SPLIT_EXAM"].includes(job.summary.mode))
+    return fail(404, 7004, "Không tìm thấy yêu cầu sinh câu hỏi");
+  if (job.summary.status !== "DONE")
+    return fail(
+      409,
+      7005,
+      "Thao tác không hợp lệ với trạng thái hiện tại của yêu cầu: Yêu cầu chưa chạy xong",
+    );
+  const item = job.items.find((i) => i.id === Number(params.itemId));
+  if (!item) return fail(404, 7004, "Không tìm thấy câu trong yêu cầu");
+  if (item.questionId != null)
+    return fail(409, 7005, "Câu đã lưu vào ngân hàng — hãy sửa trong Ngân hàng câu hỏi");
+  return { job, item };
+}
 
 const A = "/api/v1/admin/ai";
 
@@ -778,6 +890,7 @@ export const aigenHandlers = [
         grade: req.grade,
         requestedCount: req.count,
         acceptedCount: 0,
+        savedCount: 0,
         rejectedCount: 0,
         progressDone: 0,
         progressTotal: 0,
@@ -841,7 +954,7 @@ export const aigenHandlers = [
     const j = getDb().jobs.find((x) => x.summary.id === Number(params.id));
     if (!j) return fail(404, 7004, "Không tìm thấy yêu cầu sinh câu hỏi");
     const s = j.summary;
-    if (!(s.status === "FAILED" || s.status === "CANCELLED") || s.acceptedCount > 0)
+    if (!(s.status === "FAILED" || s.status === "CANCELLED") || (s.savedCount ?? 0) > 0)
       return fail(
         409,
         7005,
@@ -865,36 +978,134 @@ export const aigenHandlers = [
     save();
     return ok(detail(j), "Đã xếp hàng chạy lại");
   }),
-  http.post(`${A}/jobs/:id/items/:itemId/accept`, ({ params }) => {
+  // ---- duyet cau truoc khi vao ngan hang ----
+  http.post(`${A}/jobs/:id/items/:itemId/review`, async ({ params, request }) => {
+    advanceAll();
+    const r = openItem(params);
+    if (r instanceof Response) return r;
+    const b = (await request.json()) as {
+      state: "KEPT" | "DISCARDED" | "PENDING";
+      acknowledgeWarnings?: boolean;
+    };
+    if (b.state === "KEPT") {
+      if (regenerating(r.item.id)) return fail(409, 7005, "Câu này đang được AI sinh lại, hãy chờ xong");
+      if (r.item.status === "REJECTED_RULES")
+        return fail(409, 7005, "Câu vi phạm quy tắc nội dung, hãy Sửa hoặc Sinh lại thay vì giữ nguyên");
+      if (r.item.status !== "ACCEPTED" && !b.acknowledgeWarnings)
+        return fail(
+          409,
+          7005,
+          "Câu bị loại ở bước kiểm tra tự động, hãy xem lý do và xác nhận trước khi giữ",
+        );
+      if (r.item.reviewState !== "EDITED") r.item.reviewState = "KEPT";
+    } else r.item.reviewState = b.state;
+    save();
+    return ok(detail(r.job), "Đã cập nhật trạng thái câu");
+  }),
+  http.put(`${A}/jobs/:id/items/:itemId`, async ({ params, request }) => {
+    advanceAll();
+    const r = openItem(params);
+    if (r instanceof Response) return r;
+    if (regenerating(r.item.id)) return fail(409, 7005, "Câu này đang được AI sinh lại, hãy chờ xong");
+    const b = (await request.json()) as UpdateItemRequest;
+    const mcq = b.questionType === "MCQ_4";
+    const opts = (b.options ?? []).map((o) => o.trim());
+    const why = !b.stem?.trim()
+      ? "Đề bài trống"
+      : mcq && (opts.length !== 4 || opts.some((o) => !o))
+        ? "Câu trắc nghiệm cần đúng 4 phương án"
+        : mcq && new Set(opts.map((o) => o.toLowerCase())).size !== 4
+          ? "Có hai phương án trùng nhau"
+          : mcq && !["A", "B", "C", "D"].includes(b.correctOption ?? "")
+            ? "Thiếu đáp án đúng A–D"
+            : !mcq && !/^-?\d+([.,]\d+)?(\/\d+)?$/.test((b.answerValue ?? "").trim())
+              ? "Đáp án câu điền phải là một số (số nguyên, thập phân hoặc phân số)"
+              : !r.job.summary.topicIds.includes(b.topicId)
+                ? "Chuyên đề AI chọn không thuộc yêu cầu"
+                : null;
+    if (why) return fail(400, 7010, `Yêu cầu sinh câu hỏi không hợp lệ: ${why}`);
+    const it = r.item;
+    it.originalQuestion ??= it.question;
+    it.question = {
+      questionType: b.questionType,
+      difficulty: b.difficulty,
+      grade: r.job.summary.grade,
+      topicId: b.topicId,
+      stem: b.stem.trim(),
+      options: mcq ? opts : [],
+      correctOption: mcq ? (b.correctOption ?? "") : "",
+      answerValue: mcq ? "" : (b.answerValue ?? "").trim(),
+      solution: b.solution?.trim() ?? "",
+      distractorNotes: it.question?.distractorNotes ?? [],
+    };
+    const quoteKnown = BANK.some((t) => t.quote === b.sourceQuote?.trim());
+    it.warnings = [
+      ...(b.sourceQuote?.trim() && !quoteKnown
+        ? [`Đoạn trích nguồn không khớp nội dung trang ${b.sourcePage ?? "?"} (độ khớp 40%)`]
+        : []),
+      "Đã sửa tay — chưa giải lại độc lập, hãy kiểm tra kỹ đáp án",
+    ];
+    Object.assign(it, {
+      status: "ACCEPTED",
+      rejectReason: null,
+      verifyAnswer: null,
+      sourcePage: b.sourcePage,
+      sourceQuote: b.sourceQuote?.trim() || null,
+      reviewState: "EDITED",
+    });
+    r.job.summary.acceptedCount = r.job.items.filter((i) => i.status === "ACCEPTED").length;
+    r.job.summary.rejectedCount = r.job.items.length - r.job.summary.acceptedCount;
+    save();
+    return ok(detail(r.job), "Đã lưu câu đã sửa");
+  }),
+  http.post(`${A}/jobs/:id/items/:itemId/regenerate`, async ({ params, request }) => {
+    advanceAll();
+    if (aiDisabled()) return fail(503, 7009, "Tính năng AI chưa được bật (chưa cấu hình khóa API)");
+    const r = openItem(params);
+    if (r instanceof Response) return r;
+    if (regenerating(r.item.id)) return fail(409, 7005, "Câu này đang được AI sinh lại, hãy chờ xong");
+    const b = ((await request.json().catch(() => ({}))) ?? {}) as { note?: string | null };
+    getDb().itemJobs!.push({
+      jobId: ++getDb().seq,
+      parentId: r.job.summary.id,
+      itemId: r.item.id,
+      note: b.note?.trim() || null,
+      status: "QUEUED",
+      error: null,
+      createdAt: now(),
+    });
+    save();
+    return ok(detail(r.job), "Đã xếp hàng sinh lại câu", 201);
+  }),
+  http.post(`${A}/jobs/:id/save`, ({ params }) => {
+    advanceAll();
     const j = getDb().jobs.find((x) => x.summary.id === Number(params.id));
-    if (!j) return fail(404, 7004, "Không tìm thấy yêu cầu sinh câu hỏi");
-    if (["QUEUED", "RUNNING", "VALIDATING"].includes(j.summary.status))
+    if (!j || j.summary.status !== "DONE")
       return fail(
         409,
         7005,
         "Thao tác không hợp lệ với trạng thái hiện tại của yêu cầu: Yêu cầu chưa chạy xong",
       );
-    const item = j.items.find((i) => i.id === Number(params.itemId));
-    if (!item) return fail(404, 7004, "Không tìm thấy câu trong yêu cầu");
-    if (
-      item.questionId != null ||
-      item.status === "ACCEPTED" ||
-      item.status === "REJECTED_RULES" ||
-      !item.question
-    )
-      return fail(
-        409,
-        7005,
-        "Thao tác không hợp lệ với trạng thái hiện tại của yêu cầu: Câu này không lưu thủ công được",
-      );
-    const r = mockCreateAiDraft(toCreateRequest(item.question), ADMIN_ID);
-    if (r instanceof Response) return r;
-    item.questionId = r;
-    item.warnings = [...item.warnings, "Admin lưu thủ công dù bị loại ở bước kiểm tra tự động"];
-    j.summary.acceptedCount += 1;
-    j.summary.rejectedCount = Math.max(0, j.summary.rejectedCount - 1);
+    const r = saveApproved(j, ADMIN_ID);
     save();
-    return ok(item, "Đã đưa câu vào ngân hàng");
+    return ok({ ...r, job: detail(j) }, "Đã lưu câu vào ngân hàng");
+  }),
+  http.get(`${A}/documents/:id/pages`, ({ params, request }) => {
+    const d = getDb().documents.find((x) => x.id === Number(params.id));
+    if (!d) return fail(404, 7001, "Không tìm thấy tài liệu");
+    if (!d.hasTextLayer) return ok([]);
+    const url = new URL(request.url);
+    const from = Math.max(1, Number(url.searchParams.get("from")) || 1);
+    const to = Math.min(d.pageCount, Number(url.searchParams.get("to")) || from + 2);
+    const out = [];
+    for (let p = from; p <= to; p++) {
+      const quotes = BANK.map((t) => t.quote);
+      out.push({
+        pageNo: p,
+        text: `${d.title} — trang ${p}\n\n${quotes.join(" ")}\n\nVí dụ minh họa và bài tập tự luyện ở cuối mục.`,
+      });
+    }
+    return ok(out);
   }),
 
   // ---- chi phi ----

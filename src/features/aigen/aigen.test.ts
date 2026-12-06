@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
   canKeep,
+  isSaved,
+  needsAck,
+  readyToSave,
   checkStates,
   formatSpan,
   formatTokens,
   formatUsd,
-  isKept,
   stripExtension,
   validateFile,
 } from "./config";
@@ -71,18 +73,28 @@ describe("checkStates", () => {
   });
 });
 
-describe("giữ lại câu bị loại", () => {
-  it("chỉ câu bị loại (trừ sai quy tắc) và chưa vào ngân hàng", () => {
+describe("duyệt câu trước khi vào ngân hàng", () => {
+  it("giữ nguyên được mọi câu chưa lưu trừ câu sai quy tắc", () => {
     expect(canKeep({ status: "REJECTED_VERIFY", questionId: null })).toBe(true);
-    expect(canKeep({ status: "DUPLICATE", questionId: null })).toBe(true);
+    expect(canKeep({ status: "ACCEPTED", questionId: null })).toBe(true);
     expect(canKeep({ status: "REJECTED_RULES", questionId: null })).toBe(false);
     expect(canKeep({ status: "ACCEPTED", questionId: 5 })).toBe(false);
-    expect(canKeep({ status: "REJECTED_SOURCE", questionId: 9 })).toBe(false);
   });
 
-  it("câu đã giữ lại: trạng thái loại nhưng có questionId", () => {
-    expect(isKept({ status: "REJECTED_SOURCE", questionId: 9 })).toBe(true);
-    expect(isKept({ status: "ACCEPTED", questionId: 9 })).toBe(false);
+  it("câu bị loại ở bước kiểm tra cần xác nhận khi giữ", () => {
+    expect(needsAck({ status: "REJECTED_SOURCE" })).toBe(true);
+    expect(needsAck({ status: "DUPLICATE" })).toBe(true);
+    expect(needsAck({ status: "ACCEPTED" })).toBe(false);
+    expect(needsAck({ status: "REJECTED_RULES" })).toBe(false);
+  });
+
+  it("chỉ câu đã Giữ / Sửa và chưa lưu mới vào ngân hàng", () => {
+    expect(readyToSave({ reviewState: "KEPT", questionId: null })).toBe(true);
+    expect(readyToSave({ reviewState: "EDITED", questionId: null })).toBe(true);
+    expect(readyToSave({ reviewState: "PENDING", questionId: null })).toBe(false);
+    expect(readyToSave({ reviewState: "DISCARDED", questionId: null })).toBe(false);
+    expect(readyToSave({ reviewState: "KEPT", questionId: 9 })).toBe(false);
+    expect(isSaved({ questionId: 9 })).toBe(true);
   });
 });
 
