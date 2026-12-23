@@ -93,6 +93,12 @@ test("tải đề → AI lập bảng kê → sửa → lưu ma trận (Không d
   await expect(card).toBeVisible();
   await expect(card.getByText("Tạm tắt")).toBeVisible();
   await expect(page.getByText(/Bản nháp từ AI/)).toHaveCount(0);
+
+  // tu the ma tran quay ve de goc -> van tach cau vao ngan hang duoc sau khi da luu
+  await card.getByRole("link", { name: "Đề gốc" }).click();
+  await expect(page.getByText(/Bản nháp đã được lưu thành ma trận/)).toBeVisible();
+  await page.getByRole("button", { name: "Tách câu vào ngân hàng" }).click();
+  await expect(page.getByRole("dialog").getByText(/Toán.*9 câu/)).toBeVisible();
   await shot(page, "bp-05-list");
   expect(nesting).toEqual([]);
 });

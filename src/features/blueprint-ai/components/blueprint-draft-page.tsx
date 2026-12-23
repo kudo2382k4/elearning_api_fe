@@ -94,6 +94,7 @@ function StatusCard({ draft }: { draft: BlueprintDraft }) {
   const discard = useDiscardBlueprintDraft();
   const retry = useRetryBlueprintDraft();
   const [confirm, setConfirm] = React.useState(false);
+  const [splitOpen, setSplitOpen] = React.useState(false);
   return (
     <div className="mx-auto mt-6 max-w-xl rounded-lg border border-slate-200 bg-white p-6 text-center text-sm">
       {draft.status === "PROCESSING" && (
@@ -134,12 +135,27 @@ function StatusCard({ draft }: { draft: BlueprintDraft }) {
         </>
       )}
       {draft.status === "APPLIED" && (
-        <p className="text-slate-700">
-          Bản nháp đã được lưu thành ma trận <b className="font-mono">{draft.appliedBlueprintCode}</b>.{" "}
-          <Link href="/admin/ma-tran-de" className="text-primary hover:underline">
-            Xem danh sách ma trận
-          </Link>
-        </p>
+        <>
+          <p className="text-slate-700">
+            Bản nháp đã được lưu thành ma trận <b className="font-mono">{draft.appliedBlueprintCode}</b>.{" "}
+            <Link href="/admin/ma-tran-de" className="text-primary hover:underline">
+              Xem danh sách ma trận
+            </Link>
+          </p>
+          <p className="mt-3 text-[13px] leading-relaxed text-slate-500">
+            Ma trận chỉ là cấu trúc đề; câu hỏi khi thi được bốc từ ngân hàng. Muốn dùng {draft.items.length}{" "}
+            câu của đề “{draft.documentTitle}”, hãy tách chúng vào ngân hàng rồi duyệt.
+          </p>
+          <Button size="sm" className="mt-4" onClick={() => setSplitOpen(true)}>
+            <Library /> Tách câu vào ngân hàng
+          </Button>
+          <SplitToBankDialog
+            open={splitOpen}
+            onOpenChange={setSplitOpen}
+            draftId={draft.id}
+            items={draft.items}
+          />
+        </>
       )}
       {draft.status === "DISCARDED" && <p className="text-slate-700">Bản nháp đã bỏ.</p>}
       <ConfirmDialog
