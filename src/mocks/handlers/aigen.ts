@@ -321,7 +321,7 @@ function estimate(pages: number, count: number) {
 function doc(
   id: number,
   title: string,
-  subjectId: number,
+  subjectId: number | null,
   fileName: string,
   pageCount: number,
   hasTextLayer: boolean,
@@ -695,9 +695,11 @@ function plan(req: CreateJobRequest): { pages: number; estimate: number } | Resp
     const sid = mockTopicSubject(t);
     if (sid == null)
       return fail(400, 7010, `Yêu cầu sinh câu hỏi không hợp lệ: Chuyên đề #${t} không tồn tại`);
-    if (sid !== d.subjectId)
+    if (d.subjectId != null && sid !== d.subjectId)
       return fail(400, 7010, "Yêu cầu sinh câu hỏi không hợp lệ: Chuyên đề phải cùng môn với tài liệu");
   }
+  if (new Set(req.topicIds.map(mockTopicSubject)).size > 1)
+    return fail(400, 7010, "Yêu cầu sinh câu hỏi không hợp lệ: Các chuyên đề phải cùng một môn");
   if (req.count < 1 || req.count > 30) return fail(400, 1001, "Số câu từ 1 đến 30");
   let pages = d.pageCount;
   if (req.pageFrom != null || req.pageTo != null) {
@@ -777,8 +779,9 @@ export const aigenHandlers = [
   http.get(`${A}/documents`, ({ request }) => {
     const url = new URL(request.url);
     const sid = url.searchParams.get("subjectId");
+    const mixed = url.searchParams.get("mixed") === "true";
     const list = getDb()
-      .documents.filter((d) => !sid || d.subjectId === Number(sid))
+      .documents.filter((d) => (mixed ? d.subjectId == null : !sid || d.subjectId === Number(sid)))
       .sort((x, y) => y.id - x.id);
     return ok(paginate(list, url));
   }),
@@ -790,12 +793,14 @@ export const aigenHandlers = [
     const form = await request.formData();
     const file = form.get("file");
     const title = String(form.get("title") ?? "").trim();
-    const subjectId = Number(form.get("subjectId"));
+    // khong gui subjectId = de thi tong hop nhieu mon
+    const rawSubject = form.get("subjectId");
+    const subjectId = rawSubject == null || rawSubject === "" ? null : Number(rawSubject);
     if (form.get("rightsConfirmed") !== "true")
       return fail(400, 7011, "Cần xác nhận bạn có quyền sử dụng tài liệu này");
     if (!(file instanceof File) || file.size === 0) return fail(400, 1001, "Tệp tải lên trống");
     if (!title) return fail(400, 1001, "Tên tài liệu không được để trống");
-    if (!Number.isInteger(subjectId) || subjectId < 1 || subjectId > 8)
+    if (subjectId != null && (!Number.isInteger(subjectId) || subjectId < 1 || subjectId > 8))
       return fail(404, 2001, "Không tìm thấy môn học");
     const name = file.name.toLowerCase();
     if (!/\.(pdf|png|jpe?g)$/.test(name) || name.includes("matkhau"))
@@ -883,7 +888,7 @@ export const aigenHandlers = [
         documentTitle: d.title,
         mode: req.mode,
         status: "QUEUED",
-        subjectId: d.subjectId ?? 1,
+        subjectId: d.subjectId ?? mockTopicSubject(req.topicIds[0]) ?? 1,
         topicIds: req.topicIds,
         questionType: req.questionType ?? null,
         difficulty: req.difficulty ?? null,

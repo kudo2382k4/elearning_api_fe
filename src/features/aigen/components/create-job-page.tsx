@@ -75,8 +75,12 @@ export function CreateJobPage() {
   const docQuery = useDocument(form.documentId || null);
   const doc = docQuery.data;
   const index = useTopicIndex();
-  const { byId: subjectById } = useSubjectLookup();
+  const { byId: subjectById, subjects } = useSubjectLookup();
   const create = useCreateJob();
+  // De thi tong hop (tai lieu khong gan mon): admin chon mon cho yeu cau nay.
+  const [mixedSubject, setMixedSubject] = React.useState<number | "">("");
+  const mixedDoc = !!doc && doc.subjectId == null;
+  const topicSubject = doc ? (doc.subjectId ?? (mixedSubject || null)) : null;
 
   const set = <K extends keyof CreateJobForm>(k: K, v: CreateJobForm[K]) => {
     setForm((f) => ({ ...f, [k]: v }));
@@ -90,13 +94,17 @@ export function CreateJobPage() {
   if (doc && docKey !== syncedDoc) {
     setSyncedDoc(docKey);
     const mustRange = isPdf(doc.mimeType) && doc.pageCount > LIMITS.maxPagesPerJob;
+    if (doc.subjectId == null) {
+      const first = form.topicIds.map((t) => index.byId.get(t)?.subject.id).find((x) => x != null);
+      setMixedSubject(first ?? "");
+    }
     setForm((f) => ({
       ...f,
       docPages: doc.pageCount,
       docIsPdf: isPdf(doc.mimeType),
       topicIds: f.topicIds.filter((t) => {
         const subject = index.byId.get(t)?.subject.id;
-        return subject == null || subject === doc.subjectId;
+        return subject == null || doc.subjectId == null || subject === doc.subjectId;
       }),
       pageMode: mustRange ? "range" : f.pageMode,
       pageFrom: mustRange && f.pageFrom == null ? 1 : f.pageFrom,
@@ -160,7 +168,7 @@ export function CreateJobPage() {
     });
   };
 
-  const subjectName = doc?.subjectId ? subjectById.get(doc.subjectId)?.name : undefined;
+  const subjectName = topicSubject ? subjectById.get(topicSubject)?.name : undefined;
   const split = form.mode === "SPLIT_EXAM";
 
   return (
@@ -225,7 +233,8 @@ export function CreateJobPage() {
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-[15px] font-semibold text-slate-900">{doc.title}</p>
                   <p className="mt-0.5 flex flex-wrap items-center gap-2 text-[12.5px] text-slate-500">
-                    <span>{subjectName ?? "—"}</span>·<span>{doc.pageCount} trang</span>
+                    <span>{doc.subjectId ? (subjectName ?? "—") : "Đề tổng hợp"}</span>·
+                    <span>{doc.pageCount} trang</span>
                     <TextLayerChip hasTextLayer={doc.hasTextLayer} mimeType={doc.mimeType} />
                   </p>
                 </div>
@@ -289,7 +298,11 @@ export function CreateJobPage() {
             title="Chuyên đề kiến thức"
             required
             hint={
-              doc ? `Chọn 1–${LIMITS.maxTopics} chuyên đề môn ${subjectName ?? ""}` : "Chọn tài liệu trước"
+              !doc
+                ? "Chọn tài liệu trước"
+                : mixedDoc && !topicSubject
+                  ? "Đề tổng hợp: chọn môn cần lấy câu trước"
+                  : `Chọn 1–${LIMITS.maxTopics} chuyên đề môn ${subjectName ?? ""}`
             }
             action={
               <span className="text-[13px] text-slate-500 tabular-nums">
@@ -297,6 +310,32 @@ export function CreateJobPage() {
               </span>
             }
           >
+            {mixedDoc && (
+              <div className="mb-3 flex flex-wrap items-center gap-2">
+                <label htmlFor="job-mixed-subject" className="text-[13px] text-slate-600">
+                  Môn trong đề tổng hợp
+                </label>
+                <SmallSelect
+                  id="job-mixed-subject"
+                  className="w-60"
+                  value={mixedSubject}
+                  onChange={(e) => {
+                    setMixedSubject(e.target.value ? Number(e.target.value) : "");
+                    set("topicIds", []);
+                  }}
+                >
+                  <option value="">Chọn môn</option>
+                  {subjects.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name}
+                    </option>
+                  ))}
+                </SmallSelect>
+                {split && (
+                  <span className="text-xs text-slate-500">Nên chọn khoảng trang chứa phần của môn này.</span>
+                )}
+              </div>
+            )}
             <div className="flex flex-wrap items-center gap-2">
               {form.topicIds.map((t) => {
                 const e = index.byId.get(t);
@@ -323,12 +362,12 @@ export function CreateJobPage() {
                   </span>
                 );
               })}
-              <div className={cn("w-60", !doc && "pointer-events-none opacity-50")}>
+              <div className={cn("w-60", !topicSubject && "pointer-events-none opacity-50")}>
                 <TopicPicker
                   index={index}
                   multiple
                   max={LIMITS.maxTopics}
-                  subjectId={doc?.subjectId ?? -1}
+                  subjectId={topicSubject ?? -1}
                   value={form.topicIds}
                   onChange={(ids) => set("topicIds", ids)}
                   allowClear={false}
@@ -791,7 +830,7 @@ function DocumentPicker({
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-[13px] font-medium text-slate-900">{d.title}</p>
                   <p className="text-xs text-slate-500">
-                    {d.subjectId ? byId.get(d.subjectId)?.name : "—"} · {d.pageCount} trang
+                    {d.subjectId ? byId.get(d.subjectId)?.name : "Đề tổng hợp"} · {d.pageCount} trang
                     {!d.hasTextLayer && " · bản scan/ảnh"}
                   </p>
                 </div>

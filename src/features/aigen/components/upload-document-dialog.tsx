@@ -11,7 +11,13 @@ import { isApiError } from "@/lib/api/types";
 import { cn } from "@/lib/utils/cn";
 import { useUploadDocument } from "../api";
 import { LIMITS, formatBytes, stripExtension, validateFile } from "../config";
-import { AiErrorCode, type SourceDocument } from "../types";
+import {
+  AiErrorCode,
+  MIXED_SUBJECT,
+  MIXED_SUBJECT_LABEL,
+  type DocumentSubject,
+  type SourceDocument,
+} from "../types";
 import { DocIcon } from "./ai-ui";
 
 /**
@@ -26,7 +32,8 @@ export function UploadDocumentDialog({
 }: {
   open: boolean;
   onOpenChange: (v: boolean) => void;
-  defaultSubjectId?: number;
+  /** Mon chon san; MIXED_SUBJECT = de thi tong hop nhieu mon. */
+  defaultSubjectId?: DocumentSubject;
   onUploaded?: (doc: SourceDocument) => void;
 }) {
   const { subjects } = useSubjectLookup();
@@ -34,7 +41,7 @@ export function UploadDocumentDialog({
   const [file, setFile] = React.useState<File | null>(null);
   const [fileError, setFileError] = React.useState<string | null>(null);
   const [title, setTitle] = React.useState("");
-  const [subjectId, setSubjectId] = React.useState<number | "">(defaultSubjectId ?? "");
+  const [subjectId, setSubjectId] = React.useState<DocumentSubject | "">(defaultSubjectId ?? "");
   const [rights, setRights] = React.useState(false);
   const [touched, setTouched] = React.useState(false);
   const [serverError, setServerError] = React.useState<string | null>(null);
@@ -62,7 +69,8 @@ export function UploadDocumentDialog({
   };
 
   const titleError = touched && !title.trim() ? "Nhập tên tài liệu" : null;
-  const subjectError = touched && !subjectId ? "Chọn môn học" : null;
+  const subjectError = touched && !subjectId ? "Chọn môn học hoặc đề thi tổng hợp" : null;
+  const mixed = subjectId === MIXED_SUBJECT;
   const missingFile = touched && !file && !fileError ? "Chọn tệp tài liệu" : null;
 
   const submit = (e: React.FormEvent) => {
@@ -71,7 +79,12 @@ export function UploadDocumentDialog({
     if (!file || !title.trim() || !subjectId || !rights) return;
     setServerError(null);
     upload.mutate(
-      { file, title: title.trim(), subjectId: Number(subjectId), rightsConfirmed: rights },
+      {
+        file,
+        title: title.trim(),
+        subjectId: subjectId === MIXED_SUBJECT ? null : Number(subjectId),
+        rightsConfirmed: rights,
+      },
       {
         onSuccess: (doc) => {
           const existed =
@@ -220,15 +233,27 @@ export function UploadDocumentDialog({
                 id="doc-subject"
                 value={subjectId}
                 aria-invalid={subjectError ? true : undefined}
-                onChange={(e) => setSubjectId(e.target.value ? Number(e.target.value) : "")}
+                onChange={(e) => {
+                  const v = e.target.value;
+                  setSubjectId(v === MIXED_SUBJECT ? MIXED_SUBJECT : v ? Number(v) : "");
+                }}
               >
                 <option value="">Chọn môn</option>
-                {subjects.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.name}
-                  </option>
-                ))}
+                <option value={MIXED_SUBJECT}>{MIXED_SUBJECT_LABEL}</option>
+                <optgroup label="Theo môn">
+                  {subjects.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name}
+                    </option>
+                  ))}
+                </optgroup>
               </SmallSelect>
+              {mixed && (
+                <p className="mt-1.5 text-xs leading-relaxed text-slate-500">
+                  Dùng cho đề có nhiều môn, ví dụ đề HSA đủ 3 phần. Có thể tạo ma trận đề từ đề này; khi sinh
+                  hoặc tách câu thì chọn môn ở bước tạo yêu cầu.
+                </p>
+              )}
             </FormRow>
 
             <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-3 text-[13px] leading-relaxed text-slate-700">

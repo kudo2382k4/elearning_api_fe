@@ -112,3 +112,42 @@ test("tạo yêu cầu: tài liệu dài bắt buộc chọn khoảng trang", as
   await page.getByLabel("Trang kết thúc").fill("50");
   await expect(page.getByText(/tối đa 40 trang/).first()).toBeVisible();
 });
+
+test("tải đề thi tổng hợp (nhiều môn) → lọc → tạo yêu cầu chọn môn trong đề", async ({ page }) => {
+  test.setTimeout(90_000);
+  await page.goto("/dang-nhap");
+  await page.evaluate(() => localStorage.removeItem("mock:aigen-db"));
+  await loginAdmin(page);
+
+  await page.goto("/admin/ai/tai-lieu");
+  await page.getByRole("button", { name: "Tải tài liệu" }).first().click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Chọn tệp tài liệu").setInputFiles({
+    name: "De luyen HSA 150 cau.pdf",
+    mimeType: "application/pdf",
+    buffer: Buffer.concat([Buffer.from("%PDF-1.4\n"), Buffer.alloc(1_200_000, 32)]),
+  });
+  await dialog.getByLabel("Môn học").selectOption({ label: "Đề thi tổng hợp (nhiều môn)" });
+  await expect(dialog.getByText(/Dùng cho đề có nhiều môn/)).toBeVisible();
+  await dialog.getByRole("checkbox").check();
+  await dialog.getByRole("button", { name: "Tải lên" }).click();
+  const row = page.getByRole("row", { name: /De luyen HSA 150 cau/ });
+  await expect(row.getByText("Đề tổng hợp")).toBeVisible();
+
+  // loc chi de tong hop
+  await page.getByLabel("Lọc theo môn").selectOption({ label: "Đề thi tổng hợp" });
+  await expect(page).toHaveURL(/subjectId=MIXED/);
+  await expect(page.locator("tbody tr")).toHaveCount(1);
+
+  // tao yeu cau: phai chon mon truoc khi chon chuyen de
+  await row.getByRole("link", { name: "Sinh câu hỏi" }).click();
+  await expect(page.getByText("Đề tổng hợp: chọn môn cần lấy câu trước")).toBeVisible();
+  await page.getByLabel("Môn trong đề tổng hợp").selectOption({ label: "Toán học và Xử lí số liệu" });
+  await page.getByRole("button", { name: "Chọn chuyên đề" }).click();
+  await page.getByRole("option", { name: "Khảo sát hàm số" }).click();
+  await page.getByRole("button", { name: "Xong" }).click();
+  await page.getByLabel("Số câu").fill("5");
+  await expect(page.getByText(/USD/)).toBeVisible();
+  await page.getByRole("button", { name: "Bắt đầu sinh câu hỏi" }).click();
+  await expect(page).toHaveURL(/\/admin\/ai\/yeu-cau\/\d+$/);
+});
