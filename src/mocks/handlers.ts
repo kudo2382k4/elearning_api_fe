@@ -3,6 +3,7 @@ import type { StudyProfile, UserProfile } from "@/features/account/types";
 import * as fx from "./fixtures/student";
 import { adminHandlers } from "./handlers/admin";
 import { aigenHandlers } from "./handlers/aigen";
+import { blueprintAiHandlers } from "./handlers/blueprint-ai";
 import { lessonAiHandlers } from "./handlers/lesson-ai";
 import { mockAdminLessons } from "./handlers/admin";
 import { practiceHandlers } from "./handlers/practice";
@@ -74,6 +75,7 @@ const profile = (): UserProfile => ({
 });
 
 export const handlers = [
+  ...blueprintAiHandlers, // AI phan tich de thi -> ma tran nhap
   ...lessonAiHandlers, // AI soan / chuan hoa bai hoc (dat truoc aigen: chung /jobs/{id}/cancel|retry)
   ...aigenHandlers, // AI sinh cau hoi (khu quan tri)
   ...practiceHandlers, // luyen tap + so cau sai (khu hoc sinh)

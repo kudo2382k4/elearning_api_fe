@@ -1,12 +1,15 @@
 "use client";
 
+import * as React from "react";
 import Link from "next/link";
-import { Clock, Plus } from "lucide-react";
+import { Clock, Plus, Sparkles } from "lucide-react";
 import { AdminPageHeader } from "@/components/admin/admin-ui";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils/cn";
 import { formatDateTime } from "@/lib/utils/format";
+import { BlueprintDraftsSection } from "@/features/blueprint-ai/components/blueprint-drafts-section";
+import { CreateBlueprintDialog } from "@/features/blueprint-ai/components/create-blueprint-dialog";
 import { useAdminBlueprints } from "../../api/admin";
 import { part3Options, type PartDraft } from "../../lib/blueprint-math";
 import type { BlueprintAdmin } from "../../types/admin";
@@ -44,19 +47,32 @@ export function partCountLabel(p: PartDraft) {
 
 export function BlueprintList() {
   const list = useAdminBlueprints();
+  const [fromExam, setFromExam] = React.useState(false);
   return (
     <>
       <AdminPageHeader
         crumbs={[{ label: "Quản trị" }, { label: "Ma trận đề" }]}
         title="Ma trận đề thi thử"
         actions={
-          <Button asChild size="sm" className="h-9">
-            <Link href="/admin/ma-tran-de/moi">
-              <Plus /> Ma trận mới
-            </Link>
-          </Button>
+          <div className="flex gap-2">
+            <Button
+              variant="secondary"
+              size="sm"
+              className="h-9 border-violet-200 text-[#7C3AED]"
+              onClick={() => setFromExam(true)}
+            >
+              <Sparkles /> Tạo từ đề thi
+            </Button>
+            <Button asChild size="sm" className="h-9">
+              <Link href="/admin/ma-tran-de/moi">
+                <Plus /> Ma trận mới
+              </Link>
+            </Button>
+          </div>
         }
       />
+      <BlueprintDraftsSection />
+      <CreateBlueprintDialog open={fromExam} onOpenChange={setFromExam} />
       {list.isPending ? (
         <div className="grid grid-cols-2 gap-4">
           <Skeleton className="h-48" />
