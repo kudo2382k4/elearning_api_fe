@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { useParams, useRouter } from "next/navigation";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { AlertTriangle, Check, Plus, Scale, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -20,6 +20,8 @@ import type { Difficulty } from "@/features/questionbank/types";
 import { useUnsavedGuard } from "@/hooks/use-unsaved-guard";
 import { isApiError } from "@/lib/api/types";
 import { cn } from "@/lib/utils/cn";
+import { useBlueprintDraft, useMarkDraftApplied } from "@/features/blueprint-ai/api";
+import { proposalForEditor } from "@/features/blueprint-ai/lib";
 import { useAdminBlueprint, useSaveBlueprint } from "../../api/admin";
 import {
   EXAM_SUBJECTS,
@@ -54,6 +56,28 @@ const newQuota = (subjectCode: ExamSubjectCode = "MATH"): QuotaDraft => ({
   clusterSize: null,
 });
 
+/** Ma tran de xuat tu ban nhap AI (BlueprintRequest) -> form. */
+const fromRequest = (r: BlueprintRequest): Draft => ({
+  code: r.code,
+  name: r.name,
+  description: r.description ?? "",
+  breakSeconds: String(r.breakSeconds),
+  isActive: r.isActive,
+  parts: r.parts.map((p) => ({
+    partNo: p.partNo,
+    title: p.title,
+    durationMinutes: p.durationMinutes,
+    quotas: p.quotas.map((q) => ({
+      subjectCode: q.subjectCode,
+      kind: q.kind,
+      questionType: q.questionType ?? null,
+      difficulty: q.difficulty ?? null,
+      quantity: q.quantity,
+      clusterSize: q.clusterSize ?? null,
+    })),
+  })),
+});
+
 const fromBlueprint = (b: BlueprintAdmin | null): Draft =>
   b
     ? {
@@ -76,8 +100,15 @@ const fromBlueprint = (b: BlueprintAdmin | null): Draft =>
 export function BlueprintScreen() {
   const raw = useParams<{ blueprintId: string }>().blueprintId;
   const id = raw === "moi" ? null : Number(raw) || null;
+  const draftParam = useSearchParams().get("draft");
+  const draftId = id ? null : Number(draftParam) || null;
   const bp = useAdminBlueprint(id);
-  if (id && bp.isPending)
+  const aiDraft = useBlueprintDraft(draftId);
+  // Giu ma tran de xuat lan dau doc duoc: sau khi luu, ban nhap chuyen APPLIED nhung form khong duoc mat
+  const [seed, setSeed] = React.useState<BlueprintRequest | null>(null);
+  const ready = draftId && aiDraft.data?.status === "READY" ? aiDraft.data : null;
+  if (ready && !seed) setSeed(proposalForEditor(ready)); // cap nhat trong luc render (co dieu kien dung)
+  if ((id && bp.isPending) || (draftId && aiDraft.isPending))
     return (
       <div className="space-y-4" aria-busy="true">
         <Skeleton className="h-8 w-72" />
@@ -96,13 +127,42 @@ export function BlueprintScreen() {
         </Link>
       </div>
     );
-  return <BlueprintEditor key={id ?? "new"} blueprint={bp.data ?? null} />;
+  return (
+    <>
+      {draftId && aiDraft.data && !seed && (
+        <p
+          role="alert"
+          className="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-2.5 text-[13px] text-amber-900"
+        >
+          Bản nháp AI #{draftId} không còn ở trạng thái chờ duyệt — đang mở ma trận trống.
+        </p>
+      )}
+      <BlueprintEditor
+        key={id ?? (seed ? `draft-${draftId}` : "new")}
+        blueprint={bp.data ?? null}
+        seed={seed}
+        draftId={seed ? draftId : null}
+      />
+    </>
+  );
 }
 
-function BlueprintEditor({ blueprint }: { blueprint: BlueprintAdmin | null }) {
+function BlueprintEditor({
+  blueprint,
+  seed = null,
+  draftId = null,
+}: {
+  blueprint: BlueprintAdmin | null;
+  seed?: BlueprintRequest | null;
+  draftId?: number | null;
+}) {
   const router = useRouter();
   const save = useSaveBlueprint(blueprint?.id ?? null);
-  const initial = React.useMemo(() => fromBlueprint(blueprint), [blueprint]);
+  const markApplied = useMarkDraftApplied();
+  const initial = React.useMemo(
+    () => (seed ? fromRequest(seed) : fromBlueprint(blueprint)),
+    [blueprint, seed],
+  );
   const [d, setD] = React.useState<Draft>(initial);
   const [serverError, setServerError] = React.useState<string | null>(null);
   const dirty = JSON.stringify(d) !== JSON.stringify(initial);
@@ -169,6 +229,7 @@ function BlueprintEditor({ blueprint }: { blueprint: BlueprintAdmin | null }) {
     save.mutate(body, {
       onSuccess: (b) => {
         toast.success(blueprint ? "Đã lưu ma trận" : `Đã tạo ma trận ${b.code}`);
+        if (draftId) markApplied.mutate({ id: draftId, blueprintCode: b.code });
         setD(fromBlueprint(b));
         if (!blueprint) router.replace(`/admin/ma-tran-de/${b.id}`);
       },
@@ -184,10 +245,21 @@ function BlueprintEditor({ blueprint }: { blueprint: BlueprintAdmin | null }) {
       <AdminPageHeader
         crumbs={[
           { label: "Ma trận đề", href: "/admin/ma-tran-de" },
+          ...(draftId
+            ? [{ label: `Bản nháp AI #${draftId}`, href: `/admin/ma-tran-de/ban-nhap/${draftId}` }]
+            : []),
           { label: blueprint ? blueprint.code : "Ma trận mới" },
         ]}
-        title={blueprint ? `Sửa ma trận ${blueprint.code}` : "Ma trận đề mới"}
+        title={
+          blueprint ? `Sửa ma trận ${blueprint.code}` : draftId ? "Ma trận mới từ đề thi" : "Ma trận đề mới"
+        }
       />
+      {draftId && (
+        <p className="mb-4 rounded-lg border border-violet-200 bg-[#F5F3FF] px-4 py-2.5 text-[13px] text-violet-900">
+          Đã điền sẵn từ bản nháp AI #{draftId}. Ma trận lưu ở trạng thái <b>Không dùng</b>; kiểm tra định mức
+          rồi bật khi sẵn sàng.
+        </p>
+      )}
       <div className="grid grid-cols-[minmax(0,1fr)_300px] items-start gap-5">
         <div className="space-y-4">
           {serverError && (
