@@ -855,7 +855,13 @@ export const adminHandlers = [
     if (err) return err;
     if (getDb().blueprints.some((x) => x.code === b.code && x.id !== id))
       return fail(400, 5002, "Mã ma trận đề đã tồn tại");
-    getDb().blueprints[idx] = toBlueprint(id, b);
+    const prev = getDb().blueprints[idx] as BlueprintAdmin & { fixedReady?: boolean };
+    if (prev.fixed && b.isActive && !prev.fixedReady)
+      return fail(409, 5014, "Chưa bật được đề cố định: còn câu chưa duyệt hoặc chưa đủ câu");
+    getDb().blueprints[idx] = Object.assign(toBlueprint(id, b), {
+      fixed: !!prev.fixed,
+      fixedReady: prev.fixedReady,
+    });
     save();
     return ok(getDb().blueprints[idx]);
   }),
@@ -873,6 +879,20 @@ function materialError(b: MaterialBody) {
 }
 
 // ---- dung chung voi handlers/lesson-ai.ts (soan bai bang AI ghi thang vao bai hoc) ----
+/** De co dinh (mock): danh dau ma tran + ghi nhan da san sang (du cau, da duyet) de chan bat khi chua san sang. */
+export function mockSetBlueprintFixed(code: string, ready: boolean) {
+  const b = getDb().blueprints.find((x) => x.code === code) as
+    (BlueprintAdmin & { fixedReady?: boolean }) | undefined;
+  if (!b) return;
+  b.fixed = true;
+  b.fixedReady = ready;
+  if (!ready) b.isActive = false;
+  save();
+}
+export function mockBlueprintFixedState(code: string) {
+  const b = getDb().blueprints.find((x) => x.code === code);
+  return b ? { fixed: !!b.fixed, active: b.isActive } : null;
+}
 export const mockAdminLessons = () => getDb().lessons;
 export const mockAdminSave = () => save();
 export const mockAdminNextId = () => nextId();

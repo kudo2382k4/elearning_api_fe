@@ -225,6 +225,11 @@ function BlueprintCard({ blueprint: b }: { blueprint: Blueprint }) {
         <Timer className="text-primary size-5" aria-hidden />
         <strong>Tổng thời gian: {totalMinutes} phút</strong> · {totalQ} câu hỏi · Nghỉ {b.breakSeconds} giây
         giữa các phần
+        {b.fixed && (
+          <span className="rounded-full bg-violet-100 px-2.5 py-0.5 text-xs font-semibold text-violet-700">
+            Đề nguyên bản — mọi lượt thi cùng một bộ câu
+          </span>
+        )}
       </p>
 
       <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:flex-wrap">

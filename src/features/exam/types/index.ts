@@ -17,6 +17,8 @@ export interface Blueprint {
   name: string;
   description: string | null;
   breakSeconds: number;
+  /** De co dinh: dung nguyen de goc. */
+  fixed?: boolean;
   parts: {
     partNo: number;
     title: string;

@@ -254,6 +254,12 @@ function BlueprintEditor({
           blueprint ? `Sửa ma trận ${blueprint.code}` : draftId ? "Ma trận mới từ đề thi" : "Ma trận đề mới"
         }
       />
+      {blueprint?.fixed && (
+        <p className="mb-4 rounded-lg border border-violet-200 bg-[#F5F3FF] px-4 py-2.5 text-[13px] text-violet-900">
+          <b>Đề cố định:</b> học sinh nhận đúng các câu của đề gốc theo thứ tự, không bốc ngẫu nhiên. Định mức
+          chỉ để đối chiếu số câu; chỉ bật “Đang dùng” được khi đủ câu và tất cả đã duyệt.
+        </p>
+      )}
       {draftId && (
         <p className="mb-4 rounded-lg border border-violet-200 bg-[#F5F3FF] px-4 py-2.5 text-[13px] text-violet-900">
           Đã điền sẵn từ bản nháp AI #{draftId}. Ma trận lưu ở trạng thái <b>Không dùng</b>; kiểm tra định mức

@@ -9,6 +9,7 @@ import type {
   UpdateBlueprintDraftRequest,
 } from "@/features/blueprint-ai/types";
 import { ADMIN_ID } from "../fixtures/admin";
+import { mockSetBlueprintFixed, mockBlueprintFixedState } from "./admin";
 import { budgetNumbers, mockAiDocuments } from "./aigen";
 
 /**
@@ -45,7 +46,11 @@ interface Row extends BlueprintDraft {
 interface Db {
   seq: number;
   drafts: Row[];
+  /** Mon da tach vao ngan hang theo ban nhap: ma mon -> thoi diem; cau "duoc duyet" sau APPROVE_MS (gia lap admin duyet). */
+  splits?: Record<number, Record<string, number>>;
 }
+
+const APPROVE_MS = 5000;
 
 let mem: Db | null = null;
 function db(): Db {
@@ -461,6 +466,75 @@ export const blueprintAiHandlers = [
       return out;
     });
     if (!jobs.length) return fail(400, 7022, "Bảng kê không có câu nào của môn đã chọn");
+    const splits = (db().splits ??= {});
+    const mine = (splits[d.id] ??= {});
+    for (const g of groups) mine[g.subjectCode] = Date.now();
+    save();
     return ok({ jobs }, "Đã tạo yêu cầu tách câu vào ngân hàng", 201);
   }),
+  http.get(`${A}/blueprint-drafts/:id/fixed`, ({ params }) => {
+    const d = find(params.id);
+    if (!d) return fail(404, 7020, "Không tìm thấy bản nháp ma trận");
+    return ok(fixedStatus(tick(d)));
+  }),
+  http.post(`${A}/blueprint-drafts/:id/fixed`, ({ params }) => {
+    const d = find(params.id);
+    if (!d) return fail(404, 7020, "Không tìm thấy bản nháp ma trận");
+    if (tick(d).status !== "APPLIED" || !d.appliedBlueprintCode)
+      return fail(409, 7021, "Hãy lưu bản nháp thành ma trận trước khi lắp đề cố định");
+    const before = fixedStatus(d);
+    if (before.missing.length)
+      return fail(
+        400,
+        7022,
+        `Còn ${before.missing.length} câu chưa vào ngân hàng: câu ${before.missing
+          .slice(0, 8)
+          .map((r) => r.number)
+          .join(", ")}. Hãy tách và lưu các câu này trước`,
+      );
+    mockSetBlueprintFixed(d.appliedBlueprintCode, before.approved === before.total);
+    return ok(fixedStatus(d), "Đã lắp đề cố định");
+  }),
 ];
+
+/** Tinh trang de co dinh gia lap: cau cua mon da tach = da vao ngan hang, duoc duyet sau APPROVE_MS. */
+function fixedStatus(d: Row) {
+  const split = db().splits?.[d.id] ?? {};
+  const rows = d.items
+    .filter((i) => i.questionType !== "OTHER")
+    .sort((a, b) => a.partNo - b.partNo || a.number - b.number);
+  const ref = (i: InventoryItem, linked: boolean) => ({
+    partNo: i.partNo,
+    number: i.number,
+    subjectCode: i.subjectCode,
+    questionId: linked ? 90_000 + d.id * 1000 + i.number : null,
+  });
+  const linked = rows.filter((i) => split[i.subjectCode] != null);
+  const missing = rows.filter((i) => split[i.subjectCode] == null).map((i) => ref(i, false));
+  const unapproved = linked
+    .filter((i) => Date.now() - split[i.subjectCode] < APPROVE_MS)
+    .map((i) => ref(i, true));
+  const approved = linked.length - unapproved.length;
+  const code = d.status === "APPLIED" ? d.appliedBlueprintCode : null;
+  const state = code ? mockBlueprintFixedState(code) : null;
+  const allGood = !missing.length && !unapproved.length;
+  // de da lap: cap nhat san sang theo tinh trang duyet hien tai
+  if (code && state?.fixed) mockSetBlueprintFixed(code, allGood);
+  const problems: string[] = [];
+  if (missing.length) problems.push(`${missing.length} câu chưa vào ngân hàng`);
+  if (unapproved.length) problems.push(`${unapproved.length} câu chưa duyệt`);
+  return {
+    draftId: d.id,
+    blueprintCode: code,
+    total: rows.length,
+    linked: linked.length,
+    approved,
+    missing,
+    unapproved,
+    fixed: !!state?.fixed,
+    active: !!state?.active,
+    ready: !!state?.fixed && allGood,
+    problems: state?.fixed ? problems : [],
+    canBuild: !!code && !missing.length && rows.length > 0,
+  };
+}

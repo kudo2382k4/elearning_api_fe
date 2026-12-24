@@ -50,12 +50,15 @@ export function ReviewItemCard({
   itemJob,
   pageFrom,
   pageTo,
+  passageText,
 }: {
   item: GenerationItem;
   job: JobSummary;
   itemJob: ItemJob | undefined;
   pageFrom: number | null;
   pageTo: number | null;
+  /** Doan ngu lieu chung cua chum (tach de). */
+  passageText?: string | null;
 }) {
   const review = useReviewItem(job.id);
   const [editing, setEditing] = React.useState(false);
@@ -231,6 +234,7 @@ export function ReviewItemCard({
         <QuestionView
           question={q}
           item={item}
+          passageText={passageText}
           onSource={item.sourcePage != null ? () => setShowSource(true) : undefined}
         />
       ) : (
@@ -354,10 +358,12 @@ function QuestionBody({ q, compact = false }: { q: GeneratedQuestionView; compac
 function QuestionView({
   question: q,
   item,
+  passageText,
   onSource,
 }: {
   question: GeneratedQuestionView;
   item: GenerationItem;
+  passageText?: string | null;
   onSource?: () => void;
 }) {
   const index = useTopicIndex();
@@ -381,7 +387,33 @@ function QuestionView({
             .filter(Boolean)
             .join(" · ")}
         </span>
+        {item.sourceNumber != null && (
+          <span className="rounded bg-violet-50 px-2 py-0.5 font-medium text-violet-700">
+            Câu {item.sourceNumber} trên đề
+          </span>
+        )}
+        {item.passageKey && (
+          <span className="rounded bg-amber-50 px-2 py-0.5 font-medium text-amber-800">
+            Chùm {item.passageKey}
+          </span>
+        )}
       </p>
+      {item.passageKey && (
+        <details className="mt-3 rounded-lg border border-amber-200 bg-amber-50/50 px-3.5 py-2.5 text-[13.5px]">
+          <summary className="cursor-pointer text-[12.5px] font-medium text-amber-900">
+            Ngữ liệu chung của chùm {item.passageKey}
+          </summary>
+          {passageText ? (
+            <div className="mt-2 text-slate-800">
+              <Markdown>{passageText}</Markdown>
+            </div>
+          ) : (
+            <p className="mt-2 text-[12.5px] text-red-700">
+              AI chưa chép được đoạn ngữ liệu của chùm này — câu chùm sẽ không lưu được vào ngân hàng.
+            </p>
+          )}
+        </details>
+      )}
       <div className="mt-3">
         <QuestionBody q={q} />
       </div>

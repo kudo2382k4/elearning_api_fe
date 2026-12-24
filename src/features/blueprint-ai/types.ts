@@ -127,3 +127,29 @@ export const BlueprintDraftErrorCode = {
   STATUS_INVALID: 7021,
   INVALID: 7022,
 } as const;
+
+/** GET/POST /blueprint-drafts/{id}/fixed — tinh trang de co dinh (thi nguyen de nhu file goc). */
+export interface FixedExamRef {
+  partNo: number;
+  number: number;
+  subjectCode: string;
+  questionId: number | null;
+}
+
+export interface FixedExamStatus {
+  draftId: number;
+  blueprintCode: string | null;
+  /** So cau trong bang ke (bo cau OTHER). */
+  total: number;
+  /** Da tach va luu vao ngan hang. */
+  linked: number;
+  /** Da gan va da duyet. */
+  approved: number;
+  missing: FixedExamRef[];
+  unapproved: FixedExamRef[];
+  fixed: boolean;
+  active: boolean;
+  ready: boolean;
+  problems: string[];
+  canBuild: boolean;
+}

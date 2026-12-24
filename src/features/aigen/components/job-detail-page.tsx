@@ -341,6 +341,12 @@ export function JobDetailPage() {
                   item={it}
                   job={j}
                   itemJob={d.itemJobs?.find((x) => x.itemId === it.id)}
+                  passageText={
+                    it.passageKey
+                      ? (d.items.find((x) => x.passageKey === it.passageKey && x.passageText)?.passageText ??
+                        null)
+                      : null
+                  }
                   pageFrom={d.pageFrom}
                   pageTo={d.pageTo}
                 />
