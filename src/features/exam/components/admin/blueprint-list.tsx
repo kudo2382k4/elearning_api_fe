@@ -106,13 +106,20 @@ export function BlueprintList() {
                     <p className="font-mono text-xs font-semibold text-slate-500">{b.code}</p>
                     <h2 className="mt-0.5 text-[15px] font-semibold text-slate-900">{b.name}</h2>
                   </div>
-                  <span
-                    className={cn(
-                      "shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold",
-                      b.isActive ? "bg-green-100 text-green-700" : "bg-slate-100 text-slate-600",
+                  <span className="flex shrink-0 flex-col items-end gap-1">
+                    <span
+                      className={cn(
+                        "rounded-full px-2 py-0.5 text-xs font-semibold",
+                        b.isActive ? "bg-green-100 text-green-700" : "bg-slate-100 text-slate-600",
+                      )}
+                    >
+                      {b.isActive ? "Đang dùng" : "Tạm tắt"}
+                    </span>
+                    {b.fixed && (
+                      <span className="rounded-full bg-violet-100 px-2 py-0.5 text-xs font-semibold text-violet-700">
+                        Đề cố định
+                      </span>
                     )}
-                  >
-                    {b.isActive ? "Đang dùng" : "Tạm tắt"}
                   </span>
                 </div>
                 {b.description && (

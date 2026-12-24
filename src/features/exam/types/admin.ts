@@ -31,6 +31,8 @@ export interface BlueprintAdmin {
   description: string | null;
   breakSeconds: number;
   isActive: boolean;
+  /** De co dinh: thi dung danh sach cau theo de goc, khong boc ngau nhien (co the thieu o du lieu cu). */
+  fixed?: boolean;
   parts: BlueprintAdminPart[];
   updatedAt: string | null;
 }

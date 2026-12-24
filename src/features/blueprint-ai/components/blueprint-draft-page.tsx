@@ -37,6 +37,7 @@ import {
   TYPE_LABEL,
 } from "../lib";
 import type { BlueprintDraft, BlueprintOptions, InventoryItem, InventoryType } from "../types";
+import { FixedExamPanel } from "./fixed-exam-panel";
 import { SplitToBankDialog } from "./split-to-bank-dialog";
 
 const TYPES: InventoryType[] = ["MCQ_4", "FILL_IN", "OTHER"];
@@ -96,7 +97,7 @@ function StatusCard({ draft }: { draft: BlueprintDraft }) {
   const [confirm, setConfirm] = React.useState(false);
   const [splitOpen, setSplitOpen] = React.useState(false);
   return (
-    <div className="mx-auto mt-6 max-w-xl rounded-lg border border-slate-200 bg-white p-6 text-center text-sm">
+    <div className="mx-auto mt-6 max-w-2xl rounded-lg border border-slate-200 bg-white p-6 text-center text-sm">
       {draft.status === "PROCESSING" && (
         <>
           <Loader2 className="mx-auto size-8 animate-spin text-[#7C3AED]" aria-hidden />
@@ -155,6 +156,7 @@ function StatusCard({ draft }: { draft: BlueprintDraft }) {
             draftId={draft.id}
             items={draft.items}
           />
+          <FixedExamPanel draftId={draft.id} />
         </>
       )}
       {draft.status === "DISCARDED" && <p className="text-slate-700">Bản nháp đã bỏ.</p>}

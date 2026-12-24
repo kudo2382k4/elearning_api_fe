@@ -109,6 +109,12 @@ export interface GenerationItem {
   reviewState: ReviewState;
   /** Ban AI goc neu cau da bi sua / sinh lai. */
   originalQuestion: GeneratedQuestionView | null;
+  /** Tach de: so cau tren de goc. */
+  sourceNumber?: number | null;
+  /** Tach de: khoa chum ngu lieu (cung khoa = cung doan van). */
+  passageKey?: string | null;
+  /** Doan ngu lieu cua chum (chi co o cau dau chum). */
+  passageText?: string | null;
 }
 
 export type ReviewState = "PENDING" | "KEPT" | "EDITED" | "DISCARDED";

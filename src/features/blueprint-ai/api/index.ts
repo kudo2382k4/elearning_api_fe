@@ -9,6 +9,7 @@ import type {
   BlueprintDraftSummary,
   BlueprintEstimate,
   CreateBlueprintJobRequest,
+  FixedExamStatus,
   SplitGroup,
   SplitToBankResponse,
   UpdateBlueprintDraftRequest,
@@ -22,6 +23,7 @@ export const blueprintAiKeys = {
   drafts: (all: boolean) => ["blueprint-ai", "drafts", all] as const,
   draft: (id: number) => ["blueprint-ai", "draft", id] as const,
   estimate: (documentId: number | null) => ["blueprint-ai", "estimate", documentId] as const,
+  fixed: (id: number) => ["blueprint-ai", "fixed", id] as const,
 };
 
 export const errorMessage = (e: unknown, fallback = "Thao tác không thành công, vui lòng thử lại.") =>
@@ -115,5 +117,28 @@ export function useSplitToBank(id: number) {
     mutationFn: (groups: SplitGroup[]) =>
       apiPost<SplitToBankResponse>(`${BASE}/blueprint-drafts/${id}/split-to-bank`, { groups }),
     onSuccess: () => void qc.invalidateQueries({ queryKey: ["ai"] }),
+  });
+}
+
+/** Tinh trang de co dinh cua ban nhap; hoi lai moi 15 giay khi tab dang mo (admin dang duyet cau o tab khac). */
+export function useFixedExamStatus(id: number | null, enabled = true) {
+  const visible = useVisible();
+  return useQuery({
+    queryKey: blueprintAiKeys.fixed(id ?? 0),
+    queryFn: () => apiGet<FixedExamStatus>(`${BASE}/blueprint-drafts/${id}/fixed`),
+    enabled: !!id && enabled,
+    refetchInterval: visible ? 15_000 : false,
+  });
+}
+
+export function useBuildFixedExam(id: number) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => apiPost<FixedExamStatus>(`${BASE}/blueprint-drafts/${id}/fixed`),
+    onSuccess: (data) => {
+      qc.setQueryData(blueprintAiKeys.fixed(id), data);
+      void qc.invalidateQueries({ queryKey: ["exam"] });
+      void qc.invalidateQueries({ queryKey: ["blueprint-admin"] });
+    },
   });
 }
