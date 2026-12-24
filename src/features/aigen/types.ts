@@ -6,6 +6,12 @@ export type JobStatus = "QUEUED" | "RUNNING" | "VALIDATING" | "DONE" | "FAILED" 
 export type ItemStatus = "ACCEPTED" | "REJECTED_RULES" | "REJECTED_SOURCE" | "REJECTED_VERIFY" | "DUPLICATE";
 
 /** DocumentResponse */
+/** Gia tri "mon" cua tai lieu la de thi tong hop nhieu mon (backend luu subjectId = null). */
+export const MIXED_SUBJECT = "MIXED" as const;
+export const MIXED_SUBJECT_LABEL = "Đề thi tổng hợp (nhiều môn)";
+/** Mon cua tai lieu khi tai len / loc: id mon hoac de tong hop. */
+export type DocumentSubject = number | typeof MIXED_SUBJECT;
+
 export interface SourceDocument {
   id: number;
   title: string;

@@ -28,7 +28,7 @@ import { cn } from "@/lib/utils/cn";
 import { formatDateTime, formatNumber } from "@/lib/utils/format";
 import { useDeleteDocument, useDocuments } from "../api";
 import { formatBytes } from "../config";
-import type { SourceDocument } from "../types";
+import { MIXED_SUBJECT, type DocumentSubject, type SourceDocument } from "../types";
 import { DocIcon, TextLayerChip, useUserLabel } from "./ai-ui";
 import { UploadDocumentDialog } from "./upload-document-dialog";
 
@@ -40,7 +40,9 @@ export function DocumentsPage() {
   const sp = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
-  const subjectId = num(sp.get("subjectId"));
+  const rawSubject = sp.get("subjectId");
+  const subjectId: DocumentSubject | undefined =
+    rawSubject === MIXED_SUBJECT ? MIXED_SUBJECT : num(rawSubject);
   const page = num(sp.get("page")) ?? 1;
   const layer = (["text", "scan"].includes(sp.get("lop") ?? "") ? sp.get("lop") : "all") as LayerFilter;
   const update = (patch: Record<string, string | number | undefined>) => {
@@ -112,11 +114,14 @@ export function DocumentsPage() {
           onChange={(e) => update({ subjectId: e.target.value || undefined })}
         >
           <option value="">Tất cả môn học</option>
-          {subjects.map((s) => (
-            <option key={s.id} value={s.id}>
-              {s.name}
-            </option>
-          ))}
+          <option value={MIXED_SUBJECT}>Đề thi tổng hợp</option>
+          <optgroup label="Theo môn">
+            {subjects.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.name}
+              </option>
+            ))}
+          </optgroup>
         </SmallSelect>
         <span className="mx-1 h-5 w-px bg-slate-200" aria-hidden />
         <div role="radiogroup" aria-label="Lớp chữ" className="flex gap-1">
@@ -207,7 +212,13 @@ export function DocumentsPage() {
                       </div>
                     </td>
                     <td className="truncate px-3 text-slate-700">
-                      {d.subjectId ? (byId.get(d.subjectId)?.name ?? `#${d.subjectId}`) : "—"}
+                      {d.subjectId ? (
+                        (byId.get(d.subjectId)?.name ?? `#${d.subjectId}`)
+                      ) : (
+                        <span className="rounded bg-violet-50 px-1.5 py-0.5 text-xs font-medium text-violet-700">
+                          Đề tổng hợp
+                        </span>
+                      )}
                     </td>
                     <td className="px-3 text-right tabular-nums">{d.pageCount} trang</td>
                     <td className="px-3 text-right text-slate-600 tabular-nums">

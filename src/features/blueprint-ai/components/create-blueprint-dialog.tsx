@@ -10,6 +10,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/compone
 import { useDocuments } from "@/features/aigen/api";
 import { BudgetBar, DocIcon, TextLayerChip } from "@/features/aigen/components/ai-ui";
 import { UploadDocumentDialog } from "@/features/aigen/components/upload-document-dialog";
+import { MIXED_SUBJECT } from "@/features/aigen/types";
 import { formatUsd, isPdf, toNumber } from "@/features/aigen/config";
 import { cn } from "@/lib/utils/cn";
 import { errorMessage, useBlueprintEstimate, useCreateBlueprintJob } from "../api";
@@ -96,11 +97,22 @@ function CreateBlueprintForm({ onOpenChange }: { onOpenChange: (v: boolean) => v
                   <option value="">
                     {docs.isPending ? "Đang tải kho tài liệu…" : "— Chọn đề trong kho —"}
                   </option>
-                  {list.map((d) => (
-                    <option key={d.id} value={d.id}>
-                      {d.title} ({isPdf(d.mimeType) ? `${d.pageCount} trang` : "ảnh"})
-                    </option>
-                  ))}
+                  {(
+                    [
+                      ["Đề thi tổng hợp", list.filter((d) => d.subjectId == null)],
+                      ["Tài liệu theo môn", list.filter((d) => d.subjectId != null)],
+                    ] as const
+                  ).map(([label, group]) =>
+                    group.length ? (
+                      <optgroup key={label} label={label}>
+                        {group.map((d) => (
+                          <option key={d.id} value={d.id}>
+                            {d.title} ({isPdf(d.mimeType) ? `${d.pageCount} trang` : "ảnh"})
+                          </option>
+                        ))}
+                      </optgroup>
+                    ) : null,
+                  )}
                 </SmallSelect>
                 <Button
                   type="button"
@@ -215,6 +227,7 @@ function CreateBlueprintForm({ onOpenChange }: { onOpenChange: (v: boolean) => v
       <UploadDocumentDialog
         open={uploading}
         onOpenChange={setUploading}
+        defaultSubjectId={MIXED_SUBJECT}
         onUploaded={(d) => {
           setDocumentId(d.id);
           void docs.refetch();

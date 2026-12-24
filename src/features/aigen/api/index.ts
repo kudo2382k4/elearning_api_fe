@@ -8,6 +8,7 @@ import { api, apiDelete, apiGet, apiPost, apiPut } from "@/lib/api/client";
 import { isApiError, type PageResponse } from "@/lib/api/types";
 import { qbKeys } from "@/features/questionbank/api";
 import { isActive } from "../config";
+import { MIXED_SUBJECT, type DocumentSubject } from "../types";
 import type {
   CreateJobRequest,
   EstimateResponse,
@@ -25,7 +26,7 @@ const BASE = "/api/v1/admin/ai";
 export const aiKeys = {
   all: ["ai"] as const,
   documents: ["ai", "documents"] as const,
-  documentList: (subjectId: number | undefined, page: number, size: number) =>
+  documentList: (subjectId: DocumentSubject | undefined, page: number, size: number) =>
     ["ai", "documents", "list", subjectId ?? null, page, size] as const,
   document: (id: number) => ["ai", "documents", "detail", id] as const,
   jobs: ["ai", "jobs"] as const,
@@ -80,12 +81,13 @@ export const useCancelling = create<{ ids: number[]; add: (id: number) => void }
 
 // ---------------- Tai lieu ----------------
 
-export function useDocuments(subjectId: number | undefined, page = 1, size = 20) {
+/** subjectId: id mon, MIXED_SUBJECT = chi de tong hop, bo trong = tat ca. */
+export function useDocuments(subjectId: DocumentSubject | undefined, page = 1, size = 20) {
   return useQuery({
     queryKey: aiKeys.documentList(subjectId, page, size),
     queryFn: () =>
       apiGet<PageResponse<SourceDocument>>(`${BASE}/documents`, {
-        ...(subjectId ? { subjectId } : {}),
+        ...(subjectId === MIXED_SUBJECT ? { mixed: true } : subjectId ? { subjectId } : {}),
         page,
         size,
       }),
@@ -104,7 +106,8 @@ export function useDocument(id: number | null | undefined) {
 export interface UploadInput {
   file: File;
   title: string;
-  subjectId: number;
+  /** null = de thi tong hop nhieu mon. */
+  subjectId: number | null;
   rightsConfirmed: boolean;
 }
 
@@ -117,7 +120,7 @@ export function useUploadDocument() {
       const form = new FormData();
       form.append("file", input.file);
       form.append("title", input.title);
-      form.append("subjectId", String(input.subjectId));
+      if (input.subjectId != null) form.append("subjectId", String(input.subjectId));
       form.append("rightsConfirmed", String(input.rightsConfirmed));
       setProgress(0);
       return api<SourceDocument>({

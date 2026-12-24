@@ -10,6 +10,7 @@ import { cn } from "@/lib/utils/cn";
 import { formatDateTime } from "@/lib/utils/format";
 import { BlueprintDraftsSection } from "@/features/blueprint-ai/components/blueprint-drafts-section";
 import { CreateBlueprintDialog } from "@/features/blueprint-ai/components/create-blueprint-dialog";
+import { useBlueprintDrafts } from "@/features/blueprint-ai/api";
 import { useAdminBlueprints } from "../../api/admin";
 import { part3Options, type PartDraft } from "../../lib/blueprint-math";
 import type { BlueprintAdmin } from "../../types/admin";
@@ -48,6 +49,13 @@ export function partCountLabel(p: PartDraft) {
 export function BlueprintList() {
   const list = useAdminBlueprints();
   const [fromExam, setFromExam] = React.useState(false);
+  // ma tran tao tu de thi -> link ve ban nhap (de tach cau vao ngan hang)
+  const drafts = useBlueprintDrafts(true);
+  const draftByCode = new Map(
+    (drafts.data ?? [])
+      .filter((d) => d.status === "APPLIED" && d.appliedBlueprintCode)
+      .map((d) => [d.appliedBlueprintCode as string, d.id]),
+  );
   return (
     <>
       <AdminPageHeader
@@ -133,9 +141,18 @@ export function BlueprintList() {
                   <span className="text-xs text-slate-400">
                     {b.updatedAt ? `Cập nhật ${formatDateTime(b.updatedAt)}` : ""}
                   </span>
-                  <Button asChild variant="secondary" size="sm" className="h-8">
-                    <Link href={`/admin/ma-tran-de/${b.id}`}>Sửa</Link>
-                  </Button>
+                  <span className="flex gap-2">
+                    {draftByCode.has(b.code) && (
+                      <Button asChild variant="ghost" size="sm" className="h-8 text-[#7C3AED]">
+                        <Link href={`/admin/ma-tran-de/ban-nhap/${draftByCode.get(b.code)}`}>
+                          <Sparkles /> Đề gốc
+                        </Link>
+                      </Button>
+                    )}
+                    <Button asChild variant="secondary" size="sm" className="h-8">
+                      <Link href={`/admin/ma-tran-de/${b.id}`}>Sửa</Link>
+                    </Button>
+                  </span>
                 </div>
               </article>
             );
